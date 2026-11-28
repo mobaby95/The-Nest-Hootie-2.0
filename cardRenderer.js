@@ -166,7 +166,6 @@ async function renderCreatureCard(creature, options = {}) {
       }
     : baseTheme;
 
-  // Outer card frame gradient (Prismatic Gold for Shiny)
   const outerGrad = ctx.createLinearGradient(0, 0, width, height);
   if (isShiny) {
     outerGrad.addColorStop(0, "#F6E05E");
@@ -184,12 +183,10 @@ async function renderCreatureCard(creature, options = {}) {
   ctx.fillStyle = outerGrad;
   ctx.fill();
 
-  // Inner dark card body
   roundRect(ctx, 18, 18, width - 36, height - 36, 22);
   ctx.fillStyle = isShiny ? "#1A1722" : "#16141C";
   ctx.fill();
 
-  // Holographic / Prismatic Shimmer
   if (theme.holo) {
     ctx.save();
     roundRect(ctx, 18, 18, width - 36, height - 36, 22);
@@ -211,7 +208,6 @@ async function renderCreatureCard(creature, options = {}) {
     ctx.restore();
   }
 
-  // Top Header Bar
   roundRect(ctx, 34, 34, width - 68, 68, 14);
   ctx.fillStyle = theme.headerBg;
   ctx.fill();
@@ -219,14 +215,12 @@ async function renderCreatureCard(creature, options = {}) {
   ctx.strokeStyle = theme.borderPrimary;
   ctx.stroke();
 
-  // Creature Name
   ctx.fillStyle = isShiny ? "#FEFCBF" : "#FFFFFF";
   ctx.font = `bold 28px ${CARD_FONT}`;
   ctx.textBaseline = "middle";
   const displayName = isShiny ? `✨ ${creature.creature_name}` : creature.creature_name;
   ctx.fillText(displayName, 52, 68);
 
-  // Type Pill on Right of Header
   const typeLabel = `${creature.creature_type.toUpperCase()}`;
   ctx.font = `bold 16px ${CARD_FONT}`;
   const pillW = Math.max(ctx.measureText(typeLabel).width + 32, 80);
@@ -240,7 +234,6 @@ async function renderCreatureCard(creature, options = {}) {
   ctx.fillText(typeLabel, pillX + pillW / 2, 68);
   ctx.textAlign = "left";
 
-  // Artwork Frame (532 x 420)
   const artX = 34;
   const artY = 118;
   const artW = width - 68;
@@ -260,7 +253,6 @@ async function renderCreatureCard(creature, options = {}) {
     const offsetY = artY + (artH - drawH) / 2;
     ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
 
-    // Golden sparkle wash over Shiny portrait
     if (isShiny) {
       const shineGrad = ctx.createLinearGradient(artX, artY, artX + artW, artY + artH);
       shineGrad.addColorStop(0, "rgba(255, 248, 180, 0.14)");
@@ -285,13 +277,11 @@ async function renderCreatureCard(creature, options = {}) {
   }
   ctx.restore();
 
-  // Artwork Inner Border
   roundRect(ctx, artX, artY, artW, artH, 16);
   ctx.lineWidth = isShiny ? 4 : 3;
   ctx.strokeStyle = theme.borderPrimary;
   ctx.stroke();
 
-  // Rarity Ribbon Strip
   roundRect(ctx, 34, 552, width - 68, 42, 10);
   ctx.fillStyle = theme.headerBg;
   ctx.fill();
@@ -306,7 +296,6 @@ async function renderCreatureCard(creature, options = {}) {
   ctx.fillText(isShiny ? "PRISMATIC EDITION" : "THE HOLLOW ARCHIVES", width - 50, 573);
   ctx.textAlign = "left";
 
-  // Lore Description Box
   roundRect(ctx, 34, 608, width - 68, 118, 14);
   ctx.fillStyle = "#1E1B26";
   ctx.fill();
@@ -321,7 +310,6 @@ async function renderCreatureCard(creature, options = {}) {
     ctx.fillText(line, 52, 640 + idx * 28);
   });
 
-  // Footer Action / Stamp Bar
   roundRect(ctx, 34, 740, width - 68, 64, 14);
   ctx.fillStyle = mode === "caught" || mode === "hatched" ? theme.badgeBg : theme.headerBg;
   ctx.fill();
