@@ -1,15 +1,19 @@
 {
   "name": "hootie-bot",
   "version": "2.1.0",
+  "description": "Hootie 2.0 Discord bot with Wellness, Midnight Arcade, and Hollow Creatures",
   "main": "index.js",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "start": "node index.js"
   },
   "dependencies": {
     "@fontsource/roboto": "^5.1.0",
     "@napi-rs/canvas": "^0.1.65",
-    "better-sqlite3": "^11.7.0",
+    "better-sqlite3": "^11.10.0",
     "discord.js": "^14.16.3",
-    "dotenv": "^16.4.7"
+    "dotenv": "^16.4.5"
   }
 }
