@@ -130,25 +130,98 @@ const commands = [
   // 3. HOLLOW CREATURES
   new SlashCommandBuilder()
     .setName("creatures")
-    .setDescription("Collect, view, and gift Hollow creature trading cards")
+    .setDescription("Collect, trade, hatch, and battle with Hollow creature trading cards")
     .addSubcommand(sub =>
       sub
-        .setName("inventory")
-        .setDescription("View caught creature cards and fastest catch times")
+        .setName("binder")
+        .setDescription("Browse the paginated Hollow creature binder and collection progress")
         .addUserOption(opt => opt.setName("member").setDescription("Member to inspect"))
     )
     .addSubcommand(sub =>
       sub
-        .setName("catalog")
-        .setDescription("View the 12-species Hollow creature index")
-    )
-    .addSubcommand(sub =>
-      sub
         .setName("profile")
-        .setDescription("Render a creature's trading card image")
+        .setDescription("Render a creature's trading card image (standard or Shiny)")
         .addStringOption(opt =>
           opt.setName("creature").setDescription("Creature name").setAutocomplete(true).setRequired(true)
         )
+        .addBooleanOption(opt =>
+          opt.setName("shiny").setDescription("Preview the Shiny prismatic foil edition")
+        )
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("trade")
+        .setDescription("Propose a card-for-card trade with another member")
+        .addUserOption(opt => opt.setName("member").setDescription("Member to trade with").setRequired(true))
+        .addStringOption(opt =>
+          opt.setName("offer").setDescription("Creature card you are offering").setAutocomplete(true).setRequired(true)
+        )
+        .addStringOption(opt =>
+          opt.setName("request").setDescription("Creature card you want in return").setAutocomplete(true).setRequired(true)
+        )
+        .addBooleanOption(opt =>
+          opt.setName("offer_shiny").setDescription("Offer your Shiny foil copy?")
+        )
+        .addBooleanOption(opt =>
+          opt.setName("request_shiny").setDescription("Request their Shiny foil copy?")
+        )
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("shop")
+        .setDescription("Browse the Hollow Night Market for Lures, Treats, Polish, and Eggs")
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("buy")
+        .setDescription("Purchase an item or Mystery Egg using Arcade Points")
+        .addStringOption(opt =>
+          opt
+            .setName("item")
+            .setDescription("Item or Egg to buy")
+            .setRequired(true)
+            .addChoices(
+              { name: "🌙 Moonlight Lure (75 pts)", value: "lure" },
+              { name: "🍖 Hollow Catch Treat (50 pts)", value: "treat" },
+              { name: "🔥 Ember Egg Accelerator (60 pts)", value: "accelerator" },
+              { name: "✨ Prismatic Shiny Polish (250 pts)", value: "polish" },
+              { name: "🥚 Mossy Hollow Egg (45 pts)", value: "moss_egg" },
+              { name: "🔮 Starlight Egg (120 pts)", value: "starlight_egg" },
+              { name: "👑 Royal Sovereign Egg (300 pts)", value: "royal_egg" }
+            )
+        )
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("polish")
+        .setDescription("Use a Prismatic Shiny Polish to upgrade a creature into a Shiny card")
+        .addStringOption(opt =>
+          opt.setName("creature").setDescription("Creature to polish").setAutocomplete(true).setRequired(true)
+        )
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("equip")
+        .setDescription("Equip a caught creature as your active companion for passive perks")
+        .addStringOption(opt =>
+          opt.setName("creature").setDescription("Creature to equip").setAutocomplete(true).setRequired(true)
+        )
+        .addBooleanOption(opt =>
+          opt.setName("shiny").setDescription("Equip your Shiny copy if owned")
+        )
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("fuse")
+        .setDescription("Fuse 5 standard duplicates of a creature into a higher-tier Mystery Egg")
+        .addStringOption(opt =>
+          opt.setName("creature").setDescription("Creature with 5+ standard duplicates").setAutocomplete(true).setRequired(true)
+        )
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("eggs")
+        .setDescription("Check your incubating eggs, hatch steps, and bag items")
     )
     .addSubcommand(sub =>
       sub
@@ -163,17 +236,21 @@ const commands = [
         .addStringOption(opt =>
           opt.setName("creature").setDescription("Creature name").setAutocomplete(true).setRequired(true)
         )
+        .addBooleanOption(opt =>
+          opt.setName("shiny").setDescription("Gift a Shiny foil copy?")
+        )
     )
     .addSubcommand(sub =>
       sub
         .setName("leaderboard")
-        .setDescription("View creature collection and speed-catch leaderboards")
+        .setDescription("View creature collection, Shiny, and speed-catch leaderboards")
         .addStringOption(opt =>
           opt
             .setName("type")
             .setDescription("Ranking type")
             .addChoices(
               { name: "Total Creatures Caught", value: "total" },
+              { name: "Shiny Cards Collected", value: "shiny" },
               { name: "Fastest Catch Time", value: "fastest" },
               { name: "Unique Species Discovered", value: "unique" }
             )
