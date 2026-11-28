@@ -18,10 +18,10 @@ const {
 const { makeEmbed, localDate, getTimezone, randomItem } = require("../utils/embeds");
 const { recordArcadeGame } = require("./arcade");
 
-// 15-minute catch window
-const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
-const SHINY_WILD_CHANCE = 0.05; // 5% wild shiny rate
-const SHINY_EGG_CHANCE = 0.15;  // 15% egg hatch shiny rate
+// Keep spawns active until caught (far-future timestamp for DB compatibility)
+const PERSISTENT_EXPIRY_ISO = "2099-12-31T23:59:59.000Z";
+const SHINY_WILD_CHANCE = 0.05;
+const SHINY_EGG_CHANCE = 0.15;
 const BINDER_PAGE_SIZE = 12;
 
 let spawnTimer = null;
@@ -268,7 +268,7 @@ function advanceUserEggSteps(userId, stepIncrement = 1) {
 }
 
 // ==========================================
-// 🌲 SPAWN ENGINE (15-MINUTE LIFETIME)
+// 🌲 SPAWN ENGINE (PERSISTENT UNTIL CAUGHT)
 // ==========================================
 
 function selectWeightedCreature(catalog) {
@@ -325,36 +325,11 @@ function scheduleNextSpawn(client) {
   }, randomSpawnDelay());
 }
 
-async function expireCreatureSpawn(client, spawnId, channelId, messageId, creatureName, delay) {
-  setTimeout(async () => {
-    const expired = db.prepare(`
-      UPDATE creature_spawns SET status = 'expired' WHERE id = ? AND status = 'active'
-    `).run(spawnId);
-
-    if (expired.changes) {
-      const channel = await client.channels.fetch(channelId).catch(() => null);
-      if (channel?.isTextBased()) {
-        if (messageId) {
-          const spawnMsg = await channel.messages.fetch(messageId).catch(() => null);
-          if (spawnMsg) {
-            await spawnMsg.edit({
-              embeds: [makeEmbed("🌙 CREATURE ESCAPED", `**${creatureName}** slipped back into the Hollow after 15 minutes.`, COLORS.charcoal)]
-            }).catch(() => {});
-          }
-        }
-        await channel.send({
-          content: `🌙 **${creatureName}** slipped back into the Hollow. Better luck next time!`
-        }).catch(() => {});
-      }
-    }
-  }, Math.max(0, delay));
-}
-
 async function spawnCreature(client, guildId, channelId, forceSpawn = false) {
   const now = new Date();
   const active = db.prepare(`
-    SELECT id FROM creature_spawns WHERE guild_id = ? AND status = 'active' AND expires_at > ? LIMIT 1
-  `).get(guildId, now.toISOString());
+    SELECT id FROM creature_spawns WHERE guild_id = ? AND status = 'active' LIMIT 1
+  `).get(guildId);
 
   if (active && !forceSpawn) return false;
 
@@ -369,12 +344,11 @@ async function spawnCreature(client, guildId, channelId, forceSpawn = false) {
 
   const creature = selectWeightedCreature(catalog);
   const isShiny = Math.random() < SHINY_WILD_CHANCE;
-  const expires = new Date(now.getTime() + FIFTEEN_MINUTES_MS);
 
   const result = db.prepare(`
     INSERT INTO creature_spawns (guild_id, channel_id, creature_id, is_shiny, status, spawned_at, expires_at)
     VALUES (?, ?, ?, ?, 'active', ?, ?)
-  `).run(guildId, channelId, creature.creature_id, isShiny ? 1 : 0, now.toISOString(), expires.toISOString());
+  `).run(guildId, channelId, creature.creature_id, isShiny ? 1 : 0, now.toISOString(), PERSISTENT_EXPIRY_ISO);
 
   const spawnId = Number(result.lastInsertRowid);
 
@@ -386,7 +360,7 @@ async function spawnCreature(client, guildId, channelId, forceSpawn = false) {
     const embed = makeEmbed(
       titlePrefix,
       `A wild **${isShiny ? "Shiny " : ""}${creature.creature_name}** (*${creature.rarity} ${creature.creature_type}*) appeared in the Hollow!${shinyNotice}\n` +
-      `Be the **first** to type **\`catch\`** in chat within **15 minutes** to claim this trading card!`,
+      `Be the **first** to type **\`catch\`** in chat to claim this trading card!`,
       isShiny ? COLORS.gold || COLORS.crimson : COLORS.crimson
     ).setImage(`attachment://${card.fileName}`);
 
@@ -396,7 +370,6 @@ async function spawnCreature(client, guildId, channelId, forceSpawn = false) {
     });
 
     db.prepare(`UPDATE creature_spawns SET message_id = ? WHERE id = ?`).run(message.id, spawnId);
-    expireCreatureSpawn(client, spawnId, channelId, message.id, `${isShiny ? "Shiny " : ""}${creature.creature_name}`, FIFTEEN_MINUTES_MS);
     return true;
   } catch (error) {
     db.prepare(`UPDATE creature_spawns SET status = 'expired' WHERE id = ?`).run(spawnId);
@@ -409,7 +382,6 @@ async function trySpeedCatchInChat(message) {
   const now = new Date();
   const nowIso = now.toISOString();
 
-  // Advance egg hatch progress on chat activity (non-catch messages also count)
   const contentLower = (message.content || "").trim().toLowerCase();
   if (contentLower !== "catch") {
     const hatched = advanceUserEggSteps(message.author.id, 1);
@@ -434,9 +406,9 @@ async function trySpeedCatchInChat(message) {
       SELECT s.*, c.creature_name, c.creature_type, c.rarity, c.description
       FROM creature_spawns s
       JOIN creature_catalog c ON c.creature_id = s.creature_id
-      WHERE s.guild_id = ? AND s.channel_id = ? AND s.status = 'active' AND s.expires_at > ?
+      WHERE s.guild_id = ? AND s.channel_id = ? AND s.status = 'active'
       ORDER BY s.id DESC LIMIT 1
-    `).get(message.guild.id, message.channel.id, nowIso);
+    `).get(message.guild.id, message.channel.id);
 
     if (!spawn) return null;
 
@@ -453,7 +425,6 @@ async function trySpeedCatchInChat(message) {
     const isShiny = Boolean(spawn.is_shiny);
     const userRecord = grantCreatureToUser(message.author.id, spawn.creature_id, catchTimeMs, isShiny);
 
-    // Calculate Arcade Points with Treat & Companion bonuses
     let pointsEarned = isShiny ? 25 : 10;
     if (hasActiveBuff(message.author.id, "treat")) pointsEarned *= 2;
     const companion = getEquippedCompanion(message.author.id);
@@ -497,23 +468,16 @@ async function trySpeedCatchInChat(message) {
             `**${isShiny ? "✨ Shiny " : ""}${spawn.creature_name}** (*${spawn.rarity}*) was caught by ${message.author} in **${(catchTimeMs / 1000).toFixed(2)}s**!`,
             COLORS.charcoal
           )
-        ]
+        ],
+        attachments: []
       }).catch(() => {});
     }
   }
 
-  const card = await renderCreatureCard(spawn, {
-    mode: "caught",
-    catcherName: message.author.username,
-    catchTimeMs,
-    ownedCount: userRecord.count,
-    shinyCount: userRecord.shiny_count,
-    isShiny
-  });
-
   let description =
     `🎉 **${message.author}** caught **${isShiny ? "✨ SHINY " : ""}${spawn.creature_name}** in **${(catchTimeMs / 1000).toFixed(2)}s**!\n` +
-    `📦 Owned: **x${userRecord.count}** (✨ **${userRecord.shiny_count} Shiny**) • ✨ **+${pointsEarned} Arcade Points**`;
+    `📦 Owned: **x${userRecord.count}** (✨ **${userRecord.shiny_count} Shiny**) • ✨ **+${pointsEarned} Arcade Points**\n` +
+    `📖 View your card anytime with \`/creatures binder\` or \`/creatures profile\`.`;
 
   if (bonusLoot) description += `\n🎁 **Bonus Drop:** ${bonusLoot}`;
   if (achievements.length) {
@@ -523,43 +487,16 @@ async function trySpeedCatchInChat(message) {
     description += `\n🥚 **Egg Hatched!** Your **${hatched.eggName}** hatched into **${hatched.isShiny ? "✨ Shiny " : ""}${hatched.creature.creature_name}**!`;
   }
 
-  const embed = makeEmbed(isShiny ? "✨ SHINY CREATURE CAUGHT!" : "✨ CREATURE CAUGHT!", description, COLORS.crimson)
-    .setImage(`attachment://${card.fileName}`);
+  const embed = makeEmbed(isShiny ? "✨ SHINY CREATURE CAUGHT!" : "✨ CREATURE CAUGHT!", description, COLORS.crimson);
 
   await message.reply({
-    embeds: [embed],
-    files: [card.attachment]
+    embeds: [embed]
   });
 
   return true;
 }
 
 function restoreCreatureSpawns(client) {
-  const now = new Date().toISOString();
-
-  db.prepare(`
-    UPDATE creature_spawns SET status = 'expired' WHERE status = 'active' AND expires_at <= ?
-  `).run(now);
-
-  const activeSpawns = db.prepare(`
-    SELECT s.id, s.channel_id, s.message_id, s.expires_at, s.is_shiny, c.creature_name
-    FROM creature_spawns s
-    JOIN creature_catalog c ON c.creature_id = s.creature_id
-    WHERE s.status = 'active' AND s.expires_at > ?
-  `).all(now);
-
-  for (const spawn of activeSpawns) {
-    const remaining = new Date(spawn.expires_at).getTime() - Date.now();
-    expireCreatureSpawn(
-      client,
-      spawn.id,
-      spawn.channel_id,
-      spawn.message_id,
-      `${spawn.is_shiny ? "Shiny " : ""}${spawn.creature_name}`,
-      remaining
-    );
-  }
-
   scheduleNextSpawn(client);
 }
 
@@ -596,12 +533,17 @@ async function buildBinderPagePayload(targetUser, pageIndex) {
   const shinyTotal = userRows.reduce((sum, r) => sum + (r.shiny_count || 0), 0);
   const companion = getEquippedCompanion(targetUser.id);
 
-  const binder = await renderCreatureBinder({
-    user: targetUser,
-    catalog: slice,
-    ownedMap,
-    mode: "binder"
-  });
+  let binder = null;
+  try {
+    binder = await renderCreatureBinder({
+      user: targetUser,
+      catalog: slice,
+      ownedMap,
+      mode: "inventory"
+    });
+  } catch (renderErr) {
+    console.error("renderCreatureBinder fallback triggered:", renderErr);
+  }
 
   const summaryLines = slice.map(c => {
     const row = userRows.find(r => r.creature_id === c.creature_id);
@@ -618,7 +560,11 @@ async function buildBinderPagePayload(targetUser, pageIndex) {
     `**Active Companion:** ${companion ? `${companion.is_shiny ? "✨ " : ""}${companion.creature_name}` : "None"}\n\n` +
     summaryLines,
     COLORS.burgundy
-  ).setImage(`attachment://${binder.fileName}`);
+  );
+
+  if (binder?.fileName) {
+    embed.setImage(`attachment://${binder.fileName}`);
+  }
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
@@ -635,7 +581,7 @@ async function buildBinderPagePayload(targetUser, pageIndex) {
 
   return {
     embeds: [embed],
-    files: [binder.attachment],
+    files: binder?.attachment ? [binder.attachment] : [],
     components: totalPages > 1 ? [row] : [],
     safePage,
     totalPages
@@ -651,8 +597,7 @@ async function handleCreatureCommand(interaction, client) {
   const userId = interaction.user.id;
   const guildId = interaction.guildId;
 
-  // 1. PAGINATED BINDER (MERGED CATALOG + INVENTORY)
-  if (subcommand === "binder") {
+  if (["binder", "inventory", "catalog"].includes(subcommand)) {
     await interaction.deferReply();
     try {
       const targetUser = interaction.options.getUser("member") || interaction.user;
@@ -695,12 +640,11 @@ async function handleCreatureCommand(interaction, client) {
       });
     } catch (err) {
       console.error("Creature binder error:", err);
-      await interaction.editReply({ content: "⚠️ Failed to render the creature binder." });
+      await interaction.editReply({ content: "⚠️ Failed to load the creature binder." });
     }
     return;
   }
 
-  // 2. PROFILE CARD VIEWER (SUPPORTS SHINY TOGGLE)
   if (subcommand === "profile") {
     const query = interaction.options.getString("creature", true).trim();
     const showShiny = interaction.options.getBoolean("shiny") || false;
@@ -741,7 +685,6 @@ async function handleCreatureCommand(interaction, client) {
     return;
   }
 
-  // 3. PLAYER-TO-PLAYER TRADING
   if (subcommand === "trade") {
     const partner = interaction.options.getUser("member", true);
     const offerQuery = interaction.options.getString("offer", true).trim();
@@ -847,7 +790,6 @@ async function handleCreatureCommand(interaction, client) {
         const pOk = requestShiny ? (pCheck?.shiny_count || 0) >= 1 : ((pCheck?.count || 0) - (pCheck?.shiny_count || 0)) >= 1;
         if (!sOk || !pOk) return false;
 
-        // Deduct offered card from sender
         db.prepare(`
           UPDATE user_creatures
           SET count = count - 1,
@@ -855,7 +797,6 @@ async function handleCreatureCommand(interaction, client) {
           WHERE user_id = ? AND creature_id = ?
         `).run(offerShiny ? 1 : 0, userId, offerCreature.creature_id);
 
-        // Deduct requested card from partner
         db.prepare(`
           UPDATE user_creatures
           SET count = count - 1,
@@ -863,16 +804,14 @@ async function handleCreatureCommand(interaction, client) {
           WHERE user_id = ? AND creature_id = ?
         `).run(requestShiny ? 1 : 0, partner.id, requestCreature.creature_id);
 
-        // Grant swapped cards
         grantCreatureToUser(partner.id, offerCreature.creature_id, null, offerShiny);
         grantCreatureToUser(userId, requestCreature.creature_id, null, requestShiny);
 
-        // Unequip companion if a trader just traded away their last copy
-        const sAfter = db.prepare(`SELECT count, shiny_count FROM user_creatures WHERE user_id = ? AND creature_id = ?`).get(userId, offerCreature.creature_id);
+        const sAfter = db.prepare(`SELECT count FROM user_creatures WHERE user_id = ? AND creature_id = ?`).get(userId, offerCreature.creature_id);
         if (!sAfter || sAfter.count <= 0) {
           db.prepare(`DELETE FROM user_equipped_companion WHERE user_id = ? AND creature_id = ?`).run(userId, offerCreature.creature_id);
         }
-        const pAfter = db.prepare(`SELECT count, shiny_count FROM user_creatures WHERE user_id = ? AND creature_id = ?`).get(partner.id, requestCreature.creature_id);
+        const pAfter = db.prepare(`SELECT count FROM user_creatures WHERE user_id = ? AND creature_id = ?`).get(partner.id, requestCreature.creature_id);
         if (!pAfter || pAfter.count <= 0) {
           db.prepare(`DELETE FROM user_equipped_companion WHERE user_id = ? AND creature_id = ?`).run(partner.id, requestCreature.creature_id);
         }
@@ -914,7 +853,6 @@ async function handleCreatureCommand(interaction, client) {
     return;
   }
 
-  // 4. SHOP & BUYING
   if (subcommand === "shop") {
     const balance = getUserPoints(userId);
     const itemsList = Object.values(SHOP_ITEMS)
@@ -951,7 +889,6 @@ async function handleCreatureCommand(interaction, client) {
     if (itemId === "lure") {
       const config = db.prepare(`SELECT channel_id FROM creature_spawn_channels WHERE guild_id = ?`).get(guildId);
       if (!config) {
-        // Refund if no channel set
         recordArcadeGame(userId, "refund", item.price, "Moonlight Lure refund");
         await interaction.reply({ content: "No spawn channel is configured yet! Your points were refunded." });
         return;
@@ -1033,7 +970,6 @@ async function handleCreatureCommand(interaction, client) {
     }
   }
 
-  // 5. POLISH A CREATURE INTO SHINY
   if (subcommand === "polish") {
     const query = interaction.options.getString("creature", true).trim();
     const creature = db.prepare(`
@@ -1086,7 +1022,6 @@ async function handleCreatureCommand(interaction, client) {
     return;
   }
 
-  // 6. COMPANION EQUIP / UNEQUIP
   if (subcommand === "equip") {
     const query = interaction.options.getString("creature", true).trim();
     const preferShiny = interaction.options.getBoolean("shiny") || false;
@@ -1131,7 +1066,6 @@ async function handleCreatureCommand(interaction, client) {
     return;
   }
 
-  // 7. DUPLICATE FUSION -> FORGE EGGS
   if (subcommand === "fuse") {
     const query = interaction.options.getString("creature", true).trim();
     const creature = db.prepare(`
@@ -1177,7 +1111,6 @@ async function handleCreatureCommand(interaction, client) {
     return;
   }
 
-  // 8. EGG INCUBATOR VIEW
   if (subcommand === "eggs") {
     const eggs = db.prepare(`SELECT * FROM user_eggs WHERE user_id = ? ORDER BY id ASC`).all(userId);
     const accCount = db.prepare(`SELECT quantity FROM user_items WHERE user_id = ? AND item_id = 'accelerator'`).get(userId)?.quantity || 0;
@@ -1206,7 +1139,6 @@ async function handleCreatureCommand(interaction, client) {
     return;
   }
 
-  // 9. DAILY PACK
   if (subcommand === "daily") {
     const today = localDate(getTimezone(userId));
     const lastClaim = db.prepare(`SELECT last_claim_date FROM creature_daily_claims WHERE user_id = ?`).get(userId);
@@ -1253,7 +1185,6 @@ async function handleCreatureCommand(interaction, client) {
     return;
   }
 
-  // 10. GIFTING
   if (subcommand === "gift") {
     const recipient = interaction.options.getUser("member", true);
     const query = interaction.options.getString("creature", true).trim();
@@ -1318,7 +1249,6 @@ async function handleCreatureCommand(interaction, client) {
     return;
   }
 
-  // 11. LEADERBOARDS
   if (subcommand === "leaderboard") {
     const type = interaction.options.getString("type") || "total";
 
@@ -1395,7 +1325,6 @@ async function handleCreatureCommand(interaction, client) {
     return;
   }
 
-  // 12. ACHIEVEMENTS
   if (subcommand === "achievements") {
     const earned = new Set(
       db.prepare(`SELECT achievement_id FROM creature_achievements WHERE user_id = ?`)
@@ -1419,7 +1348,6 @@ async function handleCreatureCommand(interaction, client) {
     return;
   }
 
-  // 13. ADMIN SPAWN CONTROLS
   if (["setchannel", "start", "stop", "spawn"].includes(subcommand)) {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
       await interaction.reply({ content: "Only members with Manage Server permission can manage creature spawns." });
@@ -1451,7 +1379,7 @@ async function handleCreatureCommand(interaction, client) {
       }
 
       db.prepare(`UPDATE creature_spawn_channels SET enabled = 1, updated_at = CURRENT_TIMESTAMP WHERE guild_id = ?`).run(guildId);
-      await interaction.reply({ content: "🦇 Automatic creature spawning is now active! First to type `catch` within 15 minutes wins." });
+      await interaction.reply({ content: "🦇 Automatic creature spawning is now active! First to type `catch` in chat claims it." });
       await spawnCreature(client, guildId, config.channel_id);
       return;
     }
@@ -1473,7 +1401,7 @@ async function handleCreatureCommand(interaction, client) {
       const spawned = await spawnCreature(client, guildId, config.channel_id);
       await interaction.editReply(
         spawned
-          ? "✨ A wild creature trading card has spawned in the configured channel (15-minute catch window)!"
+          ? "✨ A wild creature trading card has spawned in the configured channel!"
           : "There is already an active creature, or the spawn channel is unavailable."
       );
     }
