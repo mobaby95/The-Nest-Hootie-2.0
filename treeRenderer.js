@@ -71,16 +71,6 @@ function drawStar(ctx, cx, cy, spikes, outerRadius, innerRadius) {
   const step = Math.PI / spikes;
 
   ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - outerRadius);
-  for (let i = 0; i < spikes; i++) {
-    ctx.lineTo(cx + Math.cos(rot) * outerRadius, cy + Math.sin(rot) * outerRadius);
-    rot += step;
-    ctx.lineTo(cx + Math.cos(rot) * innerRadius, cy + Math.sin(rot) * innerRadius);
-    rot += step;
-  }
-  ctx.closePath();
-
   const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, outerRadius * 2.2);
   glow.addColorStop(0, "rgba(255, 224, 130, 0.95)");
   glow.addColorStop(0.5, "rgba(218, 165, 32, 0.45)");
@@ -108,12 +98,28 @@ function drawStar(ctx, cx, cy, spikes, outerRadius, innerRadius) {
   ctx.restore();
 }
 
-async function renderCommunityTree({
-  waterCount = 0,
-  ornamentColors = [],
-  daysUntilChristmas = 17,
-  topCaretakers = []
-}) {
+async function renderCommunityTree(options = {}) {
+  const waterCount = Number(
+    options.waterCount ?? options.totalWater ?? options.drops ?? options.water ?? 0
+  );
+
+  const rawOrnaments = options.ornamentColors ?? options.ornaments ?? [];
+  const ornamentColors = Array.isArray(rawOrnaments)
+    ? rawOrnaments.map(o => (typeof o === "string" ? o : o?.color || o?.ornament_color || "gold"))
+    : [];
+
+  const daysUntilChristmas = Number(
+    options.daysUntilChristmas ?? options.daysLeft ?? options.daysRemaining ?? 17
+  );
+
+  const rawCaretakers = options.topCaretakers ?? options.caretakers ?? options.contributors ?? [];
+  const topCaretakers = Array.isArray(rawCaretakers)
+    ? rawCaretakers.map(c => ({
+        username: c?.username || c?.displayName || c?.name || (c?.user_id ? `Owl ${String(c.user_id).slice(-4)}` : "Owl"),
+        count: Number(c?.count ?? c?.drops ?? c?.water_count ?? c?.total ?? 1)
+      }))
+    : [];
+
   const width = 920;
   const height = 620;
   const canvas = createCanvas(width, height);
@@ -221,7 +227,6 @@ async function renderCommunityTree({
     ctx.stroke();
     ctx.restore();
 
-    // Collect ornament anchor points across each tier
     const spotsOnTier = Math.max(2, Math.round((1 - progress * 0.5) * 6));
     for (let s = 0; s < spotsOnTier; s++) {
       const frac = spotsOnTier === 1 ? 0 : (s / (spotsOnTier - 1)) * 2 - 1;
@@ -270,7 +275,6 @@ async function renderCommunityTree({
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
-    // Specular highlight
     ctx.beginPath();
     ctx.arc(anchor.x - 2.3, anchor.y - 2.3, 2, 0, Math.PI * 2);
     ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
@@ -309,14 +313,12 @@ async function renderCommunityTree({
   ctx.font = "14px sans-serif";
   ctx.fillText(`Stage ${stageInfo.stage}: ${stageInfo.name}`, panelX + 22, panelY + 90);
 
-  // Divider
   ctx.strokeStyle = "rgba(197, 160, 89, 0.25)";
   ctx.beginPath();
   ctx.moveTo(panelX + 22, panelY + 108);
   ctx.lineTo(panelX + panelW - 22, panelY + 108);
   ctx.stroke();
 
-  // Metrics boxes
   ctx.fillStyle = "#e0b04b";
   ctx.font = "bold 26px Georgia, serif";
   ctx.fillText(`${waterCount}`, panelX + 22, panelY + 150);
@@ -331,7 +333,6 @@ async function renderCommunityTree({
   ctx.font = "12px sans-serif";
   ctx.fillText("UNTIL DEC 25", panelX + 165, panelY + 168);
 
-  // Growth progress bar
   const barX = panelX + 22;
   const barY = panelY + 196;
   const barW = panelW - 44;
@@ -362,7 +363,6 @@ async function renderCommunityTree({
     barY + 32
   );
 
-  // Top caretakers list
   ctx.fillStyle = "#c5a059";
   ctx.font = "bold 13px Georgia, serif";
   ctx.fillText("TOP CARETAKERS", panelX + 22, panelY + 272);
@@ -377,7 +377,7 @@ async function renderCommunityTree({
       const rowY = panelY + 302 + idx * 28;
       ctx.fillStyle = idx === 0 ? "#f6d365" : "#e2e8f0";
       ctx.font = idx === 0 ? "bold 14px sans-serif" : "14px sans-serif";
-      const label = `${idx + 1}. ${c.username || "Owl"}`;
+      const label = `${idx + 1}. ${c.username}`;
       ctx.fillText(label.slice(0, 20), panelX + 22, rowY);
 
       ctx.fillStyle = "#7dd3fc";
@@ -386,7 +386,6 @@ async function renderCommunityTree({
     });
   }
 
-  // Footer instruction
   ctx.fillStyle = "#94a3b8";
   ctx.font = "italic 12px Georgia, serif";
   ctx.fillText("Answer daily prompts in #hollow-tree", panelX + 22, panelY + 474);
@@ -402,5 +401,6 @@ async function renderCommunityTree({
 
 module.exports = {
   renderCommunityTree,
+  renderCommunityTreeCard: renderCommunityTree,
   getTreeStageInfo
 };
