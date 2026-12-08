@@ -19,7 +19,9 @@ function getTreeStageInfo(waterCount) {
   if (waterCount >= 60) {
     return {
       stage: 5,
+      level: 5,
       name: "Grand Conservatory Evergreen",
+      title: "Grand Conservatory Evergreen",
       tiers: 5,
       scale: 1.0,
       hasStar: true,
@@ -29,7 +31,9 @@ function getTreeStageInfo(waterCount) {
   if (waterCount >= 40) {
     return {
       stage: 4,
+      level: 4,
       name: "Starlit Balsam Fir",
+      title: "Starlit Balsam Fir",
       tiers: 5,
       scale: 0.9,
       hasStar: true,
@@ -39,7 +43,9 @@ function getTreeStageInfo(waterCount) {
   if (waterCount >= 25) {
     return {
       stage: 3,
+      level: 3,
       name: "Lantern-Lit Pine",
+      title: "Lantern-Lit Pine",
       tiers: 4,
       scale: 0.78,
       hasStar: false,
@@ -49,7 +55,9 @@ function getTreeStageInfo(waterCount) {
   if (waterCount >= 10) {
     return {
       stage: 2,
+      level: 2,
       name: "Thriving Conservatory Fir",
+      title: "Thriving Conservatory Fir",
       tiers: 3,
       scale: 0.64,
       hasStar: false,
@@ -58,7 +66,9 @@ function getTreeStageInfo(waterCount) {
   }
   return {
     stage: 1,
+    level: 1,
     name: "Winter Sapling",
+    title: "Winter Sapling",
     tiers: 2,
     scale: 0.5,
     hasStar: false,
@@ -396,7 +406,13 @@ async function renderCommunityTree(options = {}) {
   const fileName = "hollow-christmas-tree.png";
   const attachment = new AttachmentBuilder(buffer, { name: fileName });
 
-  return { attachment, fileName, stageInfo };
+  return {
+    attachment,
+    fileName,
+    stageInfo,
+    stage: stageInfo,
+    tier: stageInfo
+  };
 }
 
 module.exports = {
