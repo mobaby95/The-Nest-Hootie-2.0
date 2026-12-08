@@ -15,7 +15,7 @@ const {
   splitTextChunks
 } = require("../utils/embeds");
 const { renderArcadeDashboard } = require("../../dashboardRenderer");
-const { renderStorybookCover } = require("../../graphicsRenderer");
+const graphicsRenderer = require("../../graphicsRenderer");
 
 function addArcadePoints(userId, amount, reason) {
   ensureUser(userId);
@@ -221,7 +221,7 @@ async function showArcadeMenu(interaction) {
     "`/arcade dashboard [member]` — Open your private Arcade Dashboard with per-game and overall leaderboards.\n" +
     "`/leaderboard` — Post a public leaderboard in chat.\n\n" +
     "**COMMUNITY GAMES (One game per channel at a time)**\n" +
-    "`/arcade madlibs` — Start a 15-prompt community Madlibs story in chat (+5 pts/word).\n" +
+    "`/arcade madlibs` — Start a community Madlibs story in chat (+5 pts/word).\n" +
     "`!story start` / `!story end` — Moderator-led community story in chat (+3 pts/line).\n" +
     "`/arcade lastletter-start` / `/arcade lastletter-stop` — Moderator-led word chain in chat (+5 pts/word).\n\n" +
     "**HOLLOW CREATURE CARDS**\n" +
@@ -238,8 +238,26 @@ async function showArcadeMenu(interaction) {
 }
 
 // ==========================================
-// 📖 COMMUNITY MADLIBS
+// 📖 COMMUNITY MADLIBS (MULTI-STORY ROTATION)
 // ==========================================
+
+function pickFreshMadlibsTemplate(guildId, channelId) {
+  if (MADLIBS_TEMPLATES.length <= 1) return MADLIBS_TEMPLATES[0];
+
+  const recentStories = db.prepare(`
+    SELECT story_text FROM arcade_madlibs
+    WHERE guild_id = ? AND channel_id = ?
+    ORDER BY id DESC
+    LIMIT 3
+  `).all(guildId, channelId);
+
+  const unseen = MADLIBS_TEMPLATES.filter(tpl => {
+    const firstSnippet = tpl.build(tpl.prompts.map(() => "___")).slice(0, 28);
+    return !recentStories.some(r => r.story_text.includes(firstSnippet));
+  });
+
+  return randomItem(unseen.length ? unseen : MADLIBS_TEMPLATES);
+}
 
 async function startMadlibs(interaction) {
   if (!interaction.guildId) {
@@ -255,7 +273,7 @@ async function startMadlibs(interaction) {
     const existing = getActiveChannelGame(guildId, channelId);
     if (existing) return { ok: false, existing };
 
-    const template = randomItem(MADLIBS_TEMPLATES);
+    const template = pickFreshMadlibsTemplate(guildId, channelId);
     const state = {
       startedBy: userId,
       templateId: template.id,
@@ -285,7 +303,7 @@ async function startMadlibs(interaction) {
     embeds: [
       makeEmbed(
         "📖 COMMUNITY MADLIBS HAS BEGUN!",
-        `A new tale is being woven in The Nest: **${startResult.template.title}**\n\n` +
+        `A new tale is being woven in The Hollow: **${startResult.template.title}**\n\n` +
         `Answer each prompt directly in chat! Anyone can join in, and you can answer multiple times—just not twice in a row.\n` +
         `✨ **+5 Arcade Points** for each accepted answer!\n\n` +
         `**Prompt 1 of ${startResult.template.prompts.length}:** Give me **${startResult.template.prompts[0]}**!`,
@@ -383,37 +401,59 @@ async function processMadlibsMessage(message) {
   }
 
   if (txResult.status === "completed") {
-    const uniqueIds = [...new Set(txResult.contributors)];
-    const avatars = [];
-    for (const uid of uniqueIds.slice(0, 8)) {
-      const u = message.client.users.cache.get(uid) || await message.client.users.fetch(uid).catch(() => null);
-      if (u) avatars.push(u.displayAvatarURL({ extension: "png", size: 128 }));
+    let cover = null;
+    if (typeof graphicsRenderer.renderStorybookCover === "function") {
+      const uniqueIds = [...new Set(txResult.contributors)];
+      const avatars = [];
+      for (const uid of uniqueIds.slice(0, 8)) {
+        const u = message.client.users.cache.get(uid) || await message.client.users.fetch(uid).catch(() => null);
+        if (u) avatars.push(u.displayAvatarURL({ extension: "png", size: 128 }));
+      }
+      cover = await graphicsRenderer.renderStorybookCover({
+        modeLabel: "Community Madlibs Complete",
+        title: txResult.title,
+        contributors: avatars
+      }).catch(() => null);
     }
 
-    const cover = await renderStorybookCover({
-      modeLabel: "Community Madlibs Complete",
-      title: txResult.title,
-      contributors: avatars
-    });
+    const embed = makeEmbed(
+      `📚 ${txResult.title.toUpperCase()}`,
+      `**${message.author.username}** supplied the final word (**${txResult.acceptedAnswer}**) and earned **+5 Arcade Points**!\n\n` +
+      `${txResult.story}\n\n` +
+      `**Contributors:** ${formatContributors(txResult.contributors)}\n\n` +
+      `*Run \`/arcade madlibs\` anytime to weave a brand-new story!*`,
+      COLORS.crimson
+    );
 
-    await message.reply({
-      embeds: [
-        makeEmbed(
-          `📚 ${txResult.title.toUpperCase()}`,
-          `**${message.author.username}** supplied the final word (**${txResult.acceptedAnswer}**) and earned **+5 Arcade Points**!\n\n` +
-          `${txResult.story}\n\n` +
-          `**Contributors:** ${formatContributors(txResult.contributors)}`,
-          COLORS.crimson
-        ).setImage(`attachment://${cover.fileName}`)
-      ],
-      files: [cover.attachment]
-    });
+    if (cover) {
+      embed.setImage(`attachment://${cover.fileName}`);
+      await message.reply({ embeds: [embed], files: [cover.attachment] });
+    } else {
+      await message.reply({ embeds: [embed] });
+    }
   }
 }
 
 // ==========================================
 // 📜 CONTINUE THE STORY (!story start / !story end)
 // ==========================================
+
+function pickFreshStoryPrompt(guildId, channelId) {
+  if (STORY_PROMPTS.length <= 1) return STORY_PROMPTS[0];
+
+  const recentStarts = db.prepare(`
+    SELECT contribution FROM arcade_story_contributions
+    WHERE guild_id = ? AND channel_id = ? AND user_id = 'SYSTEM_START'
+    ORDER BY id DESC
+    LIMIT 3
+  `).all(guildId, channelId);
+
+  const unseen = STORY_PROMPTS.filter(
+    p => !recentStarts.some(r => r.contribution.includes(p))
+  );
+
+  return randomItem(unseen.length ? unseen : STORY_PROMPTS);
+}
 
 async function handleStoryPrefixCommand(message, action) {
   if (!message.member?.permissions?.has(PermissionFlagsBits.ManageGuild)) {
@@ -431,7 +471,7 @@ async function handleStoryPrefixCommand(message, action) {
       if (existing) return { ok: false, existing };
 
       const sessionId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const prompt = randomItem(STORY_PROMPTS);
+      const prompt = pickFreshStoryPrompt(guildId, channelId);
 
       const markerInsert = db.prepare(`
         INSERT INTO arcade_story_contributions (guild_id, channel_id, user_id, contribution)
@@ -469,7 +509,7 @@ async function handleStoryPrefixCommand(message, action) {
           `Type your next part of the story directly in chat (**1–500 characters**).\n` +
           `• You can contribute multiple times, just not twice in a row.\n` +
           `• Each accepted line earns **+3 Arcade Points**.\n` +
-          `• Moderators can end the round anytime with \`!story end\`.`,
+          `• Moderators can finish and publish the story anytime with \`!story end\`.`,
           COLORS.burgundy
         )
       ]
@@ -515,7 +555,7 @@ async function handleStoryPrefixCommand(message, action) {
         DELETE FROM arcade_community_games WHERE guild_id = ? AND channel_id = ? AND game_type = 'story'
       `).run(guildId, channelId);
 
-      return { ok: true, prompt: state.prompt || "A tale spun in The Nest", entries };
+      return { ok: true, prompt: state.prompt || "A tale spun in The Hollow", entries };
     })();
 
     if (!endResult.ok) {
@@ -530,18 +570,20 @@ async function handleStoryPrefixCommand(message, action) {
       return;
     }
 
-    const uniqueIds = [...new Set(endResult.entries.map(e => e.user_id))];
-    const avatars = [];
-    for (const uid of uniqueIds.slice(0, 8)) {
-      const u = message.client.users.cache.get(uid) || await message.client.users.fetch(uid).catch(() => null);
-      if (u) avatars.push(u.displayAvatarURL({ extension: "png", size: 128 }));
+    let cover = null;
+    if (typeof graphicsRenderer.renderStorybookCover === "function") {
+      const uniqueIds = [...new Set(endResult.entries.map(e => e.user_id))];
+      const avatars = [];
+      for (const uid of uniqueIds.slice(0, 8)) {
+        const u = message.client.users.cache.get(uid) || await message.client.users.fetch(uid).catch(() => null);
+        if (u) avatars.push(u.displayAvatarURL({ extension: "png", size: 128 }));
+      }
+      cover = await graphicsRenderer.renderStorybookCover({
+        modeLabel: "The Completed Hollow Story",
+        title: endResult.prompt,
+        contributors: avatars
+      }).catch(() => null);
     }
-
-    const cover = await renderStorybookCover({
-      modeLabel: "The Completed Nest Story",
-      title: endResult.prompt,
-      contributors: avatars
-    });
 
     const fullStory = endResult.entries.map(entry => entry.contribution).join(" ");
     const contributors = formatContributors(endResult.entries.map(entry => entry.user_id));
@@ -552,15 +594,15 @@ async function handleStoryPrefixCommand(message, action) {
       const isLast = i === storyChunks.length - 1;
       let description = isFirst ? `**Prompt:** *${endResult.prompt}*\n\n` : "";
       description += storyChunks[i];
-      if (isLast) description += `\n\n**Contributors:** ${contributors}`;
+      if (isLast) description += `\n\n**Contributors:** ${contributors}\n\n*Ready for the next chapter? Run \`!story start\` anytime.*`;
 
       const embed = makeEmbed(
-        isFirst ? "📚 THE COMPLETED NEST STORY" : `📚 THE COMPLETED NEST STORY (Part ${i + 1})`,
+        isFirst ? "📚 THE COMPLETED HOLLOW STORY" : `📚 THE COMPLETED HOLLOW STORY (Part ${i + 1})`,
         description,
         COLORS.crimson
       );
 
-      if (isFirst) {
+      if (isFirst && cover) {
         embed.setImage(`attachment://${cover.fileName}`);
         await message.channel.send({ embeds: [embed], files: [cover.attachment] });
       } else {
