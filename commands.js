@@ -10,137 +10,20 @@ const visibilityOption = option =>
     );
 
 const commands = [
-  // 1. WELLNESS
-  new SlashCommandBuilder()
-    .setName("wellness")
-    .setDescription("Daily check-ins, wellness logs, private dashboard, and weekly challenges")
-    .addSubcommand(sub =>
-      sub
-        .setName("dashboard")
-        .setDescription("Open your private Nest Archives dashboard")
-        .addUserOption(opt => opt.setName("member").setDescription("Member to inspect"))
-    )
-    .addSubcommand(sub =>
-      sub
-        .setName("checkin")
-        .setDescription("Record your daily Nest reflection (+10 Wellness Points)")
-        .addStringOption(opt =>
-          opt.setName("response").setDescription("How are you arriving tonight?").setRequired(true)
-        )
-        .addStringOption(visibilityOption)
-    )
-    .addSubcommand(sub =>
-      sub
-        .setName("water")
-        .setDescription("Log cups of water drank today (+2 pts/cup, up to 20 pts/day)")
-        .addNumberOption(opt =>
-          opt.setName("cups").setDescription("Number of cups").setMinValue(0.25).setMaxValue(50).setRequired(true)
-        )
-        .addStringOption(visibilityOption)
-    )
-    .addSubcommand(sub =>
-      sub
-        .setName("steps")
-        .setDescription("Log your daily step count (+5 Wellness Points)")
-        .addIntegerOption(opt =>
-          opt.setName("count").setDescription("Total steps").setMinValue(1).setMaxValue(200000).setRequired(true)
-        )
-        .addStringOption(visibilityOption)
-    )
-    .addSubcommand(sub =>
-      sub
-        .setName("sleep")
-        .setDescription("Log hours of sleep (+5 Wellness Points)")
-        .addNumberOption(opt =>
-          opt.setName("hours").setDescription("Hours slept").setMinValue(0.5).setMaxValue(24).setRequired(true)
-        )
-        .addStringOption(visibilityOption)
-    )
-    .addSubcommand(sub =>
-      sub
-        .setName("selfcare")
-        .setDescription("Log a self-care ritual (+5 Wellness Points)")
-        .addStringOption(opt =>
-          opt.setName("activity").setDescription("What did you do for yourself?").setRequired(true)
-        )
-        .addStringOption(visibilityOption)
-    )
-    .addSubcommand(sub =>
-      sub
-        .setName("workout")
-        .setDescription("Log a movement or workout session (+5 Wellness Points)")
-        .addStringOption(opt =>
-          opt.setName("activity").setDescription("Type of movement or workout").setRequired(true)
-        )
-        .addIntegerOption(opt =>
-          opt.setName("minutes").setDescription("Duration in minutes").setMinValue(1).setMaxValue(600)
-        )
-        .addStringOption(visibilityOption)
-    )
-    .addSubcommand(sub =>
-      sub
-        .setName("challenges")
-        .setDescription("View your weekly Nest wellness challenges")
-    )
-    .addSubcommand(sub =>
-      sub
-        .setName("timezone-set")
-        .setDescription("Set your local time zone for daily resets")
-        .addStringOption(opt =>
-          opt.setName("zone").setDescription("IANA time zone (e.g., America/Los_Angeles)").setAutocomplete(true).setRequired(true)
-        )
-    )
-    .addSubcommand(sub =>
-      sub
-        .setName("timezone-view")
-        .setDescription("View your saved Nest time zone")
-    ),
-
-  // 2. MIDNIGHT ARCADE
-  new SlashCommandBuilder()
-    .setName("arcade")
-    .setDescription("Midnight Arcade dashboard, leaderboards, and community chat games")
-    .addSubcommand(sub =>
-      sub
-        .setName("dashboard")
-        .setDescription("Open your private Midnight Arcade dashboard & game leaderboards")
-        .addUserOption(opt => opt.setName("member").setDescription("Member to inspect"))
-    )
-    .addSubcommand(sub =>
-      sub
-        .setName("menu")
-        .setDescription("View Midnight Arcade rules and active games")
-    )
-    .addSubcommand(sub =>
-      sub
-        .setName("madlibs")
-        .setDescription("Start a 15-prompt community Madlibs story in this channel")
-    )
-    .addSubcommand(sub =>
-      sub
-        .setName("lastletter-start")
-        .setDescription("Start a Last Letter word chain in this channel (Manage Server)")
-    )
-    .addSubcommand(sub =>
-      sub
-        .setName("lastletter-stop")
-        .setDescription("Stop the active Last Letter game in this channel (Manage Server)")
-    ),
-
-  // 3. HOLLOW CREATURES
+  // 1. HOLLOW CREATURES
   new SlashCommandBuilder()
     .setName("creatures")
-    .setDescription("Collect, trade, hatch, and battle with Hollow creature trading cards")
+    .setDescription("Collect, trade, hatch, and inspect Hollow creature trading cards")
     .addSubcommand(sub =>
       sub
         .setName("binder")
-        .setDescription("Browse the paginated Hollow creature binder and collection progress")
+        .setDescription("Open your 9-pocket leather collector's card binder")
         .addUserOption(opt => opt.setName("member").setDescription("Member to inspect"))
     )
     .addSubcommand(sub =>
       sub
         .setName("profile")
-        .setDescription("Render a creature's trading card image (standard or Shiny)")
+        .setDescription("Inspect an individual creature trading card")
         .addStringOption(opt =>
           opt.setName("creature").setDescription("Creature name").setAutocomplete(true).setRequired(true)
         )
@@ -174,20 +57,20 @@ const commands = [
     .addSubcommand(sub =>
       sub
         .setName("buy")
-        .setDescription("Purchase an item or Mystery Egg using Arcade Points")
+        .setDescription("Purchase an item or Mystery Egg using Hollow Coins")
         .addStringOption(opt =>
           opt
             .setName("item")
             .setDescription("Item or Egg to buy")
             .setRequired(true)
             .addChoices(
-              { name: "🌙 Moonlight Lure (75 pts)", value: "lure" },
-              { name: "🍖 Hollow Catch Treat (50 pts)", value: "treat" },
-              { name: "🔥 Ember Egg Accelerator (60 pts)", value: "accelerator" },
-              { name: "✨ Prismatic Shiny Polish (250 pts)", value: "polish" },
-              { name: "🥚 Mossy Hollow Egg (45 pts)", value: "moss_egg" },
-              { name: "🔮 Starlight Egg (120 pts)", value: "starlight_egg" },
-              { name: "👑 Royal Sovereign Egg (300 pts)", value: "royal_egg" }
+              { name: "🌙 Moonlight Lure (75 coins)", value: "lure" },
+              { name: "🍖 Hollow Catch Treat (50 coins)", value: "treat" },
+              { name: "🔥 Ember Egg Accelerator (60 coins)", value: "accelerator" },
+              { name: "✨ Prismatic Shiny Polish (250 coins)", value: "polish" },
+              { name: "🥚 Mossy Hollow Egg (45 coins)", value: "moss_egg" },
+              { name: "🔮 Starlight Egg (120 coins)", value: "starlight_egg" },
+              { name: "👑 Royal Sovereign Egg (300 coins)", value: "royal_egg" }
             )
         )
     )
@@ -226,7 +109,7 @@ const commands = [
     .addSubcommand(sub =>
       sub
         .setName("daily")
-        .setDescription("Claim your free daily Hollow creature pack")
+        .setDescription("Claim your daily Hollow creature pack")
     )
     .addSubcommand(sub =>
       sub
@@ -259,7 +142,7 @@ const commands = [
     .addSubcommand(sub =>
       sub
         .setName("achievements")
-        .setDescription("View your Hollow creature achievements")
+        .setDescription("View your Hollow creature milestones")
     )
     .addSubcommand(sub =>
       sub
@@ -283,25 +166,195 @@ const commands = [
         .setDescription("Manually spawn a wild creature right now (Manage Server)")
     ),
 
-  // 4. PUBLIC LEADERBOARD
+  // 2. COMMUNITY CHRISTMAS TREE
+  new SlashCommandBuilder()
+    .setName("tree")
+    .setDescription("Grow the server's Community Christmas Tree by answering get-to-know-you questions")
+    .addSubcommand(sub =>
+      sub
+        .setName("view")
+        .setDescription("View the Conservatory Christmas Tree, ornaments, countdown, and top caretakers")
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("prompt")
+        .setDescription("Post today's get-to-know-you question for the server to water the tree")
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("answer")
+        .setDescription("Answer the active question to water the Christmas Tree (+1 drop & +5 coins)")
+        .addStringOption(opt =>
+          opt.setName("response").setDescription("Your answer to today's question").setRequired(true)
+        )
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("rename")
+        .setDescription("Rename your server's Community Christmas Tree (Manage Server)")
+        .addStringOption(opt =>
+          opt.setName("name").setDescription("New name for the tree").setRequired(true)
+        )
+    ),
+
+  // 3. THE PARLOR LOUNGE
+  new SlashCommandBuilder()
+    .setName("lounge")
+    .setDescription("Community Table Topics and member appreciation toasts")
+    .addSubcommand(sub =>
+      sub
+        .setName("cheers")
+        .setDescription("Give a public shout-out to another member (+10 Hollow Coins to them)")
+        .addUserOption(opt => opt.setName("member").setDescription("Member to recognize").setRequired(true))
+        .addStringOption(opt => opt.setName("reason").setDescription("What are you thanking or praising them for?").setRequired(true))
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("topic")
+        .setDescription("Post a conversation starter for the lounge")
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("spotlight")
+        .setDescription("View recent member cheers in the server")
+    ),
+
+  // 4. MIDNIGHT ARCADE
+  new SlashCommandBuilder()
+    .setName("arcade")
+    .setDescription("Midnight Arcade dashboard, leaderboards, and community chat games")
+    .addSubcommand(sub =>
+      sub
+        .setName("dashboard")
+        .setDescription("Open your Midnight Arcade balance, stats & game leaderboards")
+        .addUserOption(opt => opt.setName("member").setDescription("Member to inspect"))
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("menu")
+        .setDescription("View Midnight Arcade rules and active games")
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("madlibs")
+        .setDescription("Start a 15-prompt community Madlibs story in this channel")
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("lastletter-start")
+        .setDescription("Start a Last Letter word chain in this channel (Manage Server)")
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("lastletter-stop")
+        .setDescription("Stop the active Last Letter game in this channel (Manage Server)")
+    ),
+
+  // 5. PUBLIC LEADERBOARD
   new SlashCommandBuilder()
     .setName("leaderboard")
-    .setDescription("Post a public Nest or Arcade leaderboard in chat")
+    .setDescription("Post a public server leaderboard in chat")
     .addStringOption(opt =>
       opt
         .setName("ranking")
         .setDescription("Leaderboard category")
         .addChoices(
-          { name: "Weekly Wellness Points", value: "weekly" },
-          { name: "Lifetime Owl XP", value: "lifetime" },
-          { name: "Midnight Arcade Overall", value: "arcade" },
+          { name: "Midnight Arcade / Hollow Coins", value: "arcade" },
           { name: "Last Letter (Words Played)", value: "lastletter" },
           { name: "Community Madlibs (Words Submitted)", value: "madlibs" },
-          { name: "Continue the Story (Lines Added)", value: "story" }
+          { name: "Continue the Story (Lines Added)", value: "story" },
+          { name: "Weekly Wellness Points", value: "weekly" },
+          { name: "Lifetime Owl XP", value: "lifetime" }
         )
     ),
 
-  // 5. NEST JAIL
+  // 6. WELLNESS (OPTIONAL QUIET ARCHIVE)
+  new SlashCommandBuilder()
+    .setName("wellness")
+    .setDescription("Personal check-ins, daily habits, and timezone settings")
+    .addSubcommand(sub =>
+      sub
+        .setName("dashboard")
+        .setDescription("Open your private Nest Archives dashboard")
+        .addUserOption(opt => opt.setName("member").setDescription("Member to inspect"))
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("checkin")
+        .setDescription("Record a daily reflection (+10 Wellness Points)")
+        .addStringOption(opt =>
+          opt.setName("response").setDescription("How are you arriving tonight?").setRequired(true)
+        )
+        .addStringOption(visibilityOption)
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("water")
+        .setDescription("Log cups of water drank today")
+        .addNumberOption(opt =>
+          opt.setName("cups").setDescription("Number of cups").setMinValue(0.25).setMaxValue(50).setRequired(true)
+        )
+        .addStringOption(visibilityOption)
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("steps")
+        .setDescription("Log your daily step count")
+        .addIntegerOption(opt =>
+          opt.setName("count").setDescription("Total steps").setMinValue(1).setMaxValue(200000).setRequired(true)
+        )
+        .addStringOption(visibilityOption)
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("sleep")
+        .setDescription("Log hours of sleep")
+        .addNumberOption(opt =>
+          opt.setName("hours").setDescription("Hours slept").setMinValue(0.5).setMaxValue(24).setRequired(true)
+        )
+        .addStringOption(visibilityOption)
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("selfcare")
+        .setDescription("Log a self-care ritual")
+        .addStringOption(opt =>
+          opt.setName("activity").setDescription("What did you do for yourself?").setRequired(true)
+        )
+        .addStringOption(visibilityOption)
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("workout")
+        .setDescription("Log a movement or workout session")
+        .addStringOption(opt =>
+          opt.setName("activity").setDescription("Type of movement or workout").setRequired(true)
+        )
+        .addIntegerOption(opt =>
+          opt.setName("minutes").setDescription("Duration in minutes").setMinValue(1).setMaxValue(600)
+        )
+        .addStringOption(visibilityOption)
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("challenges")
+        .setDescription("View weekly challenges")
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("timezone-set")
+        .setDescription("Set your local time zone for daily resets")
+        .addStringOption(opt =>
+          opt.setName("zone").setDescription("IANA time zone (e.g., America/Los_Angeles)").setAutocomplete(true).setRequired(true)
+        )
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("timezone-view")
+        .setDescription("View your saved time zone")
+    ),
+
+  // 7. MODERATION JAIL
   new SlashCommandBuilder()
     .setName("jail")
     .setDescription("Manage Nest Jail sentences (Moderators & Admins only)")
@@ -329,17 +382,15 @@ const commands = [
         .setDescription("View everyone currently serving time in Nest Jail")
     ),
 
-  // 6. NEST LORE / ABOUT
+  // 8. ABOUT, HELP & PING
   new SlashCommandBuilder()
     .setName("nest")
-    .setDescription("Learn about Hootie 2.0 and The Nest"),
+    .setDescription("About The Hollow and Hootie 2.0"),
 
-  // 7. HELP
   new SlashCommandBuilder()
     .setName("help")
-    .setDescription("Browse Hootie 2.0 commands by category"),
+    .setDescription("Browse commands for The Parlor, Hollow Tree, Wild Hollow, and Midnight Arcade"),
 
-  // 8. PING
   new SlashCommandBuilder()
     .setName("ping")
     .setDescription("Check Hootie 2.0's response latency")
