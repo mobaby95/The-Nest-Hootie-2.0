@@ -24,7 +24,7 @@ function ensureColumn(table, column, definition) {
 }
 
 // ==========================================
-// 🪺 CORE WELLNESS TABLES
+// 🪺 CORE WELLNESS & TIMEZONE TABLES
 // ==========================================
 
 db.exec(`
@@ -130,7 +130,7 @@ db.exec(`
 `);
 
 // ==========================================
-// 🦇 ARCADE TABLES
+// 🦇 ARCADE & HOLLOW COINS TABLES
 // ==========================================
 
 db.exec(`
@@ -195,7 +195,7 @@ db.exec(`
 `);
 
 // ==========================================
-// 🐉 CREATURE COLLECTION (CAT BOT STYLE)
+// 🐉 CREATURE COLLECTION
 // ==========================================
 
 db.exec(`
@@ -428,7 +428,6 @@ const grantStarterDog = db.prepare(`
   VALUES (?, ?, 1, 0, 1250)
 `);
 
-// Optional: Add Discord User IDs here to automatically grant Codee, Kiara, Kion, and Pepper on startup
 const DOG_RECIPIENT_USER_IDS = [];
 
 db.transaction(() => {
@@ -444,7 +443,50 @@ db.transaction(() => {
 })();
 
 // ==========================================
-// 🔒 MODERATION
+// 🎄 COMMUNITY CHRISTMAS TREE & LOUNGE
+// ==========================================
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS community_tree (
+    guild_id TEXT PRIMARY KEY,
+    tree_name TEXT NOT NULL DEFAULT 'The Hollow Christmas Tree',
+    water_drops INTEGER NOT NULL DEFAULT 0,
+    level INTEGER NOT NULL DEFAULT 1,
+    channel_id TEXT,
+    active_prompt_id INTEGER,
+    active_message_id TEXT,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS tree_water_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    prompt_text TEXT NOT NULL,
+    answer_text TEXT NOT NULL,
+    watered_date TEXT NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_tree_daily_water
+  ON tree_water_logs(guild_id, user_id, watered_date);
+
+  CREATE TABLE IF NOT EXISTS lounge_cheers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    from_user_id TEXT NOT NULL,
+    to_user_id TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    cheers_date TEXT NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_lounge_daily_cheers
+  ON lounge_cheers(guild_id, from_user_id, cheers_date);
+`);
+
+// ==========================================
+// 🔒 MODERATION & INDEXES
 // ==========================================
 
 db.exec(`
@@ -463,6 +505,6 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_user_eggs_user ON user_eggs(user_id);
 `);
 
-console.log("🖤 HOOTIE DATABASE CONNECTED (Cat Bot Creature Edition)");
+console.log("🖤 HOOTIE DATABASE CONNECTED (Conservatory & 9-Pocket Binder Edition)");
 
 module.exports = db;
