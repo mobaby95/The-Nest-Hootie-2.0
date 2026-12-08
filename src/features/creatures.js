@@ -18,11 +18,10 @@ const {
 const { makeEmbed, localDate, getTimezone, randomItem } = require("../utils/embeds");
 const { recordArcadeGame } = require("./arcade");
 
-// Keep spawns active until caught (far-future timestamp for DB compatibility)
 const PERSISTENT_EXPIRY_ISO = "2099-12-31T23:59:59.000Z";
 const SHINY_WILD_CHANCE = 0.05;
 const SHINY_EGG_CHANCE = 0.15;
-const BINDER_PAGE_SIZE = 12;
+const BINDER_PAGE_SIZE = 9;
 
 let spawnTimer = null;
 
@@ -41,7 +40,7 @@ const SHOP_ITEMS = {
     id: "treat",
     name: "🍖 Hollow Catch Treat",
     price: 50,
-    description: "Doubles Arcade Points earned from catching creatures for 1 hour."
+    description: "Doubles Hollow Coins earned from catching creatures for 1 hour."
   },
   accelerator: {
     id: "accelerator",
@@ -110,23 +109,23 @@ function describeCompanionPerk(companion) {
   if (!companion) return "None equipped";
   const shinyBonus = companion.is_shiny ? " *(+Shiny Boost)*" : "";
   if (companion.rarity === "Mythic") {
-    return `👑 **Mythic Aura:** +${companion.is_shiny ? "20%" : "15%"} Arcade Points & +25% Egg Hatch Speed${shinyBonus}`;
+    return `👑 **Mythic Aura:** +${companion.is_shiny ? "20%" : "15%"} Hollow Coins & +25% Egg Hatch Speed${shinyBonus}`;
   }
   switch (companion.creature_type) {
     case "Moon":
       return `🌙 **Lunar Stride:** +${companion.is_shiny ? "25%" : "15%"} faster Egg Hatching steps${shinyBonus}`;
     case "Shadow":
-      return `🌑 **Shadow Stalker:** +25% bonus Arcade Points on fast catches (<3s)${shinyBonus}`;
+      return `🌑 **Shadow Stalker:** +25% bonus Hollow Coins on fast catches (<3s)${shinyBonus}`;
     case "Fire":
     case "Starlight":
-      return `🔥 **Radiant Spark:** +${companion.is_shiny ? "15%" : "10%"} Arcade Points on every catch${shinyBonus}`;
+      return `🔥 **Radiant Spark:** +${companion.is_shiny ? "15%" : "10%"} Hollow Coins on every catch${shinyBonus}`;
     default:
       return `🛡️ **Hollow Guardian:** 15% chance to find a free Egg Accelerator on catches${shinyBonus}`;
   }
 }
 
 // ==========================================
-// 💳 CURRENCY HELPERS (ARCADE POINTS)
+// 💳 CURRENCY HELPERS
 // ==========================================
 
 function getUserPoints(userId) {
@@ -217,7 +216,7 @@ function grantCreatureToUser(userId, creatureId, catchTimeMs = null, isShiny = f
 }
 
 // ==========================================
-// 🥚 EGG SYSTEM (CHAT & WELLNESS HATCHING)
+// 🥚 EGG SYSTEM
 // ==========================================
 
 function createEggForUser(userId, eggTier) {
@@ -476,8 +475,8 @@ async function trySpeedCatchInChat(message) {
 
   let description =
     `🎉 **${message.author}** caught **${isShiny ? "✨ SHINY " : ""}${spawn.creature_name}** in **${(catchTimeMs / 1000).toFixed(2)}s**!\n` +
-    `📦 Owned: **x${userRecord.count}** (✨ **${userRecord.shiny_count} Shiny**) • ✨ **+${pointsEarned} Arcade Points**\n` +
-    `📖 View your card anytime with \`/creatures binder\` or \`/creatures profile\`.`;
+    `📦 Owned: **x${userRecord.count}** (✨ **${userRecord.shiny_count} Shiny**) • ✨ **+${pointsEarned} Hollow Coins**\n` +
+    `📖 View your 9-pocket binder anytime with \`/creatures binder\`.`;
 
   if (bonusLoot) description += `\n🎁 **Bonus Drop:** ${bonusLoot}`;
   if (achievements.length) {
@@ -501,7 +500,7 @@ function restoreCreatureSpawns(client) {
 }
 
 // ==========================================
-// 📖 PAGINATED BINDER RENDERER HELPER
+// 📖 PAGINATED 9-POCKET BINDER HELPER
 // ==========================================
 
 async function buildBinderPagePayload(targetUser, pageIndex) {
@@ -530,6 +529,7 @@ async function buildBinderPagePayload(targetUser, pageIndex) {
   `).all(targetUser.id);
 
   const ownedMap = new Map(userRows.map(r => [r.creature_id, r.count]));
+  const detailMap = new Map(userRows.map(r => [r.creature_id, r]));
   const shinyTotal = userRows.reduce((sum, r) => sum + (r.shiny_count || 0), 0);
   const companion = getEquippedCompanion(targetUser.id);
 
@@ -539,7 +539,13 @@ async function buildBinderPagePayload(targetUser, pageIndex) {
       user: targetUser,
       catalog: slice,
       ownedMap,
-      mode: "inventory"
+      detailMap,
+      pageIndex: safePage,
+      totalPages,
+      totalSpecies: catalog.length,
+      discoveredCount: userRows.length,
+      shinyTotal,
+      companionId: companion?.creature_id || null
     });
   } catch (renderErr) {
     console.error("renderCreatureBinder fallback triggered:", renderErr);
@@ -555,8 +561,8 @@ async function buildBinderPagePayload(targetUser, pageIndex) {
   }).join("\n");
 
   const embed = makeEmbed(
-    `📖 ${targetUser.username}'s Hollow Binder (Page ${safePage + 1}/${totalPages})`,
-    `**Discovered:** ${userRows.length}/${catalog.length} species • **Shiny Cards:** ✨ ${shinyTotal}\n` +
+    `📖 ${targetUser.username}'s Hollow Card Binder (Sheet ${safePage + 1}/${totalPages})`,
+    `**Cataloged:** ${userRows.length}/${catalog.length} species • **Prismatic Foils:** ✨ ${shinyTotal}\n` +
     `**Active Companion:** ${companion ? `${companion.is_shiny ? "✨ " : ""}${companion.creature_name}` : "None"}\n\n` +
     summaryLines,
     COLORS.burgundy
@@ -619,7 +625,7 @@ async function handleCreatureCommand(interaction, client) {
 
       collector.on("collect", async btn => {
         if (btn.user.id !== interaction.user.id) {
-          await btn.reply({ content: "Run `/creatures binder` yourself to flip pages!", ephemeral: true });
+          await btn.reply({ content: "Run `/creatures binder` yourself to flip pages.", ephemeral: true });
           return;
         }
         await btn.deferUpdate();
@@ -723,14 +729,14 @@ async function handleCreatureCommand(interaction, client) {
 
     if (!hasSenderCard) {
       await interaction.reply({
-        content: `You don't have a ${offerShiny ? "✨ Shiny " : "standard "}**${offerCreature.creature_name}** available to trade!`
+        content: `You don't have a ${offerShiny ? "✨ Shiny " : "standard "}**${offerCreature.creature_name}** available to trade.`
       });
       return;
     }
 
     if (!hasPartnerCard) {
       await interaction.reply({
-        content: `**${partner.username}** doesn't have a ${requestShiny ? "✨ Shiny " : "standard "}**${requestCreature.creature_name}** available to trade!`
+        content: `**${partner.username}** doesn't have a ${requestShiny ? "✨ Shiny " : "standard "}**${requestCreature.creature_name}** available to trade.`
       });
       return;
     }
@@ -856,14 +862,14 @@ async function handleCreatureCommand(interaction, client) {
   if (subcommand === "shop") {
     const balance = getUserPoints(userId);
     const itemsList = Object.values(SHOP_ITEMS)
-      .map(item => `**${item.name}** — **${item.price} Arcade Pts** (\`id: ${item.id}\`)\n↳ ${item.description}`)
+      .map(item => `**${item.name}** — **${item.price} Hollow Coins** (\`id: ${item.id}\`)\n↳ ${item.description}`)
       .join("\n\n");
 
     await interaction.reply({
       embeds: [
         makeEmbed(
           "🏪 THE HOLLOW NIGHT MARKET",
-          `💰 **Your Arcade Balance:** **${balance} Points**\nUse \`/creatures buy item:<id>\` to purchase items or eggs!\n\n${itemsList}`,
+          `💰 **Your Balance:** **${balance} Hollow Coins**\nUse \`/creatures buy item:<id>\` to purchase items or eggs.\n\n${itemsList}`,
           COLORS.burgundy
         )
       ]
@@ -881,7 +887,7 @@ async function handleCreatureCommand(interaction, client) {
 
     if (!spendUserPoints(userId, item.price, `Bought ${item.name}`)) {
       await interaction.reply({
-        content: `You need **${item.price} Arcade Points** to buy **${item.name}** (you currently have **${getUserPoints(userId)}**).`
+        content: `You need **${item.price} Hollow Coins** to buy **${item.name}** (you currently have **${getUserPoints(userId)}**).`
       });
       return;
     }
@@ -890,13 +896,13 @@ async function handleCreatureCommand(interaction, client) {
       const config = db.prepare(`SELECT channel_id FROM creature_spawn_channels WHERE guild_id = ?`).get(guildId);
       if (!config) {
         recordArcadeGame(userId, "refund", item.price, "Moonlight Lure refund");
-        await interaction.reply({ content: "No spawn channel is configured yet! Your points were refunded." });
+        await interaction.reply({ content: "No spawn channel is configured yet. Your coins were refunded." });
         return;
       }
       await interaction.deferReply();
       await spawnCreature(client, guildId, config.channel_id, true);
       await interaction.editReply({
-        content: `🌙 **${interaction.user.username}** lit a **Moonlight Lure**! A wild creature has been summoned in <#${config.channel_id}>!`
+        content: `🌙 **${interaction.user.username}** lit a **Moonlight Lure**! A wild creature has been summoned in <#${config.channel_id}>.`
       });
       return;
     }
@@ -908,7 +914,7 @@ async function handleCreatureCommand(interaction, client) {
         ON CONFLICT(user_id, buff_id) DO UPDATE SET expires_at = excluded.expires_at
       `).run(userId, expiresAt);
       await interaction.reply({
-        content: `🍖 **${interaction.user.username}** ate a **Hollow Catch Treat**! Double Arcade Points on creature catches for **1 hour**!`
+        content: `🍖 **${interaction.user.username}** used a **Hollow Catch Treat**! Double Hollow Coins on creature catches for **1 hour**.`
       });
       return;
     }
@@ -921,7 +927,7 @@ async function handleCreatureCommand(interaction, client) {
           ON CONFLICT(user_id, item_id) DO UPDATE SET quantity = quantity + 1
         `).run(userId);
         await interaction.reply({
-          content: "🔥 Purchased **1x Ember Egg Accelerator** and stored it in your bag (you don't have an active egg incubating right now)."
+          content: "🔥 Purchased **1x Ember Egg Accelerator** and stored it in your bag."
         });
         return;
       }
@@ -937,7 +943,7 @@ async function handleCreatureCommand(interaction, client) {
           isShiny: hatched.isShiny
         });
         await interaction.editReply({
-          content: `🔥🥚 The **Ember Egg Accelerator** instantly hatched your **${hatched.eggName}** into a **${hatched.isShiny ? "✨ SHINY " : ""}${hatched.creature.creature_name}**!`,
+          content: `🔥🥚 The **Ember Egg Accelerator** hatched your **${hatched.eggName}** into a **${hatched.isShiny ? "✨ SHINY " : ""}${hatched.creature.creature_name}**!`,
           files: [card.attachment]
         });
       } else {
@@ -955,7 +961,7 @@ async function handleCreatureCommand(interaction, client) {
         ON CONFLICT(user_id, item_id) DO UPDATE SET quantity = quantity + 1
       `).run(userId);
       await interaction.reply({
-        content: "✨ Purchased **1x Prismatic Shiny Polish**! Use `/creatures polish creature:<name>` to upgrade any creature in your binder into a Shiny foil card."
+        content: "✨ Purchased **1x Prismatic Shiny Polish**! Use `/creatures polish creature:<name>` to upgrade a standard card into a Shiny foil edition."
       });
       return;
     }
@@ -964,7 +970,7 @@ async function handleCreatureCommand(interaction, client) {
       createEggForUser(userId, itemId);
       const cfg = EGG_CONFIG[itemId];
       await interaction.reply({
-        content: `🥚 Purchased a **${cfg.name}**! Chat in the server or catch creatures to rack up **${cfg.steps} steps** and hatch it. Check progress anytime with \`/creatures eggs\`.`
+        content: `🥚 Purchased a **${cfg.name}**! Chat in the server or catch creatures to earn **${cfg.steps} steps** and hatch it. Check progress with \`/creatures eggs\`.`
       });
       return;
     }
@@ -983,13 +989,13 @@ async function handleCreatureCommand(interaction, client) {
 
     const polishItem = db.prepare(`SELECT quantity FROM user_items WHERE user_id = ? AND item_id = 'polish'`).get(userId);
     if (!polishItem || polishItem.quantity < 1) {
-      await interaction.reply({ content: "You don't have a **Prismatic Shiny Polish**! Buy one in `/creatures shop`." });
+      await interaction.reply({ content: "You don't have a **Prismatic Shiny Polish**. Purchase one in `/creatures shop`." });
       return;
     }
 
     const owned = db.prepare(`SELECT count, shiny_count FROM user_creatures WHERE user_id = ? AND creature_id = ?`).get(userId, creature.creature_id);
     if (!owned || (owned.count - owned.shiny_count) < 1) {
-      await interaction.reply({ content: `You need at least 1 non-shiny **${creature.creature_name}** in your binder to polish!` });
+      await interaction.reply({ content: `You need at least 1 non-shiny **${creature.creature_name}** in your binder to polish.` });
       return;
     }
 
@@ -1012,7 +1018,7 @@ async function handleCreatureCommand(interaction, client) {
     await interaction.editReply({
       embeds: [
         makeEmbed(
-          "✨ PRISMATIC POLISH APPLIED!",
+          "✨ PRISMATIC POLISH APPLIED",
           `**${interaction.user.username}** polished **${creature.creature_name}** into a **✨ SHINY FOIL CARD**!`,
           COLORS.crimson
         ).setImage(`attachment://${card.fileName}`)
@@ -1037,7 +1043,7 @@ async function handleCreatureCommand(interaction, client) {
 
     const owned = db.prepare(`SELECT count, shiny_count FROM user_creatures WHERE user_id = ? AND creature_id = ?`).get(userId, creature.creature_id);
     if (!owned || owned.count < 1) {
-      await interaction.reply({ content: `You haven't caught **${creature.creature_name}** yet!` });
+      await interaction.reply({ content: `You haven't caught **${creature.creature_name}** yet.` });
       return;
     }
 
@@ -1056,8 +1062,8 @@ async function handleCreatureCommand(interaction, client) {
     await interaction.reply({
       embeds: [
         makeEmbed(
-          "🐾 COMPANION EQUIPPED!",
-          `**${equipShiny ? "✨ Shiny " : ""}${creature.creature_name}** (*${creature.rarity} ${creature.creature_type}*) is now following **${interaction.user.username}**!\n\n` +
+          "🐾 COMPANION EQUIPPED",
+          `**${equipShiny ? "✨ Shiny " : ""}${creature.creature_name}** (*${creature.rarity} ${creature.creature_type}*) is now accompanying **${interaction.user.username}**.\n\n` +
           `**Active Perk:** ${describeCompanionPerk(comp)}`,
           COLORS.burgundy
         )
@@ -1082,7 +1088,7 @@ async function handleCreatureCommand(interaction, client) {
 
     if (standardCopies < 5) {
       await interaction.reply({
-        content: `You need **5 standard duplicates** of **${creature.creature_name}** to fuse an egg (you have **${standardCopies}** non-shiny copies; Shiny cards are protected from fusion).`
+        content: `You need **5 standard duplicates** of **${creature.creature_name}** to fuse an egg (you have **${standardCopies}** non-shiny copies; Shiny cards are protected).`
       });
       return;
     }
@@ -1101,7 +1107,7 @@ async function handleCreatureCommand(interaction, client) {
     await interaction.reply({
       embeds: [
         makeEmbed(
-          "🔮 HOLLOW FUSION COMPLETE!",
+          "🔮 HOLLOW FUSION COMPLETE",
           `You fused **5x ${creature.creature_name}** (*${creature.rarity}*) into a **${eggCfg.name}**!\n` +
           `🥚 Send **${eggCfg.steps} chat messages** (or catch creatures) to hatch it. Check progress with \`/creatures eggs\`.`,
           COLORS.crimson
@@ -1122,7 +1128,7 @@ async function handleCreatureCommand(interaction, client) {
           const status = idx === 0 ? "🔥 **Incubating**" : "⏳ Queued";
           return `${status} — **${cfg.name}**: **${e.steps_current}/${e.steps_required} steps**`;
         }).join("\n")
-      : "No eggs incubating! Buy eggs in `/creatures shop` or fuse 5 duplicates with `/creatures fuse`.";
+      : "No eggs incubating. Buy eggs in `/creatures shop` or fuse 5 duplicates with `/creatures fuse`.";
 
     await interaction.reply({
       embeds: [
@@ -1145,7 +1151,7 @@ async function handleCreatureCommand(interaction, client) {
 
     if (lastClaim && lastClaim.last_claim_date === today) {
       await interaction.reply({
-        content: "🌙 You've already claimed today's daily creature card! Come back after midnight in your saved `/wellness timezone-set`."
+        content: "🌙 You've already claimed today's daily creature pack. Check back tomorrow!"
       });
       return;
     }
@@ -1191,7 +1197,7 @@ async function handleCreatureCommand(interaction, client) {
     const giftShiny = interaction.options.getBoolean("shiny") || false;
 
     if (recipient.bot || recipient.id === userId) {
-      await interaction.reply({ content: "You must choose another server member to gift a creature to." });
+      await interaction.reply({ content: "Choose another server member to gift a creature to." });
       return;
     }
 
@@ -1233,14 +1239,14 @@ async function handleCreatureCommand(interaction, client) {
     })();
 
     if (!giftResult.ok) {
-      await interaction.reply({ content: `You don't have a ${giftShiny ? "✨ Shiny " : "standard "}**${creature.creature_name}** card in your inventory to gift!` });
+      await interaction.reply({ content: `You don't have a ${giftShiny ? "✨ Shiny " : "standard "}**${creature.creature_name}** card in your binder to gift.` });
       return;
     }
 
     await interaction.reply({
       embeds: [
         makeEmbed(
-          "🎀 CREATURE GIFTED!",
+          "🎀 CREATURE GIFTED",
           `🦉 <@${userId}> gifted **1x ${giftShiny ? "✨ SHINY " : ""}${creature.creature_name}** (*${creature.rarity}*) to <@${recipient.id}>!`,
           COLORS.burgundy
         )
@@ -1265,7 +1271,7 @@ async function handleCreatureCommand(interaction, client) {
 
       const lines = rows.length
         ? rows.map((r, i) => `**${i + 1}.** <@${r.user_id}> — **${(r.best_ms / 1000).toFixed(2)}s** (*${r.creature_name}*)`).join("\n")
-        : "No timed catches recorded yet!";
+        : "No timed catches recorded yet.";
 
       await interaction.reply({ embeds: [makeEmbed("⚡ FASTEST CATCH LEADERBOARD", lines, COLORS.charcoal)] });
       return;
@@ -1284,7 +1290,7 @@ async function handleCreatureCommand(interaction, client) {
 
       const lines = rows.length
         ? rows.map((r, i) => `**${i + 1}.** <@${r.user_id}> — **${r.score}/${totalCatalog} species**`).join("\n")
-        : "No creatures collected yet!";
+        : "No creatures collected yet.";
 
       await interaction.reply({ embeds: [makeEmbed("📖 UNIQUE SPECIES LEADERBOARD", lines, COLORS.charcoal)] });
       return;
@@ -1302,7 +1308,7 @@ async function handleCreatureCommand(interaction, client) {
 
       const lines = rows.length
         ? rows.map((r, i) => `**${i + 1}.** <@${r.user_id}> — **✨ ${r.score} Shiny cards**`).join("\n")
-        : "No Shiny creatures discovered yet!";
+        : "No Shiny creatures discovered yet.";
 
       await interaction.reply({ embeds: [makeEmbed("✨ SHINY COLLECTORS LEADERBOARD", lines, COLORS.charcoal)] });
       return;
@@ -1319,7 +1325,7 @@ async function handleCreatureCommand(interaction, client) {
 
     const lines = rows.length
       ? rows.map((r, i) => `**${i + 1}.** <@${r.user_id}> — **${r.score} creatures**`).join("\n")
-      : "No creatures collected yet!";
+      : "No creatures collected yet.";
 
     await interaction.reply({ embeds: [makeEmbed("🐉 TOTAL CREATURES CAUGHT LEADERBOARD", lines, COLORS.charcoal)] });
     return;
@@ -1367,7 +1373,7 @@ async function handleCreatureCommand(interaction, client) {
         ON CONFLICT(guild_id) DO UPDATE SET channel_id = excluded.channel_id, updated_at = CURRENT_TIMESTAMP
       `).run(guildId, channel.id);
 
-      await interaction.reply({ content: `🌲 Creature spawn channel set to ${channel}. Use \`/creatures start\` when you're ready.` });
+      await interaction.reply({ content: `🌲 Creature spawn channel set to ${channel}. Use \`/creatures start\` when ready.` });
       return;
     }
 
