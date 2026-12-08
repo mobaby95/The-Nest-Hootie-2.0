@@ -1,257 +1,169 @@
 require("dotenv").config();
-const {
-  Client,
-  GatewayIntentBits,
-  REST,
-  Routes,
-  ActivityType
-} = require("discord.js");
+const { Client, GatewayIntentBits, REST, Routes } = require("discord.js");
 const db = require("./database");
 const { commands } = require("./commands");
-const { COLORS, TIMEZONES } = require("./src/config/constants");
-const {
-  makeEmbed,
-  getLogoAttachment,
-  localDate,
-  weekStart
-} = require("./src/utils/embeds");
-const {
-  ensureWeeklyChallenges,
-  getStats,
-  dashboardPayload,
-  handleWellnessCommand
-} = require("./src/features/wellness");
-const {
-  getActiveChannelGame,
-  restoreActiveChannelGames,
-  buildArcadeDashboardPayload,
-  handleArcadeCommand,
-  processMadlibsMessage,
-  handleStoryPrefixCommand,
-  processStoryMessage,
-  processLastLetterMessage
-} = require("./src/features/arcade");
+const { COLORS } = require("./src/config/constants");
+const { makeEmbed } = require("./src/utils/embeds");
+
 const {
   trySpeedCatchInChat,
   restoreCreatureSpawns,
   handleCreatureCommand
 } = require("./src/features/creatures");
+
 const {
-  checkJailSentences,
-  handleJailCommand
-} = require("./src/features/moderation");
-const {
-  buildLeaderboardPayload,
-  buildHelpPayload
-} = require("./src/features/leaderboards");
+  startTreeScheduler,
+  handleTreeReplyInChat,
+  handleTreeCommand
+} = require("./src/features/tree");
+
+const { handleLoungeCommand } = require("./src/features/lounge");
+
+// Existing feature modules in your project
+const { handleWellnessCommand } = require("./src/features/wellness");
+const { handleArcadeCommand, handleArcadeChatInput, handleLeaderboardCommand } = require("./src/features/arcade");
+const { handleJailCommand, restoreJailTimers } = require("./src/features/jail");
 
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.MessageContent
+    GatewayIntentBits.MessageContent,
+    GatewayIntentBits.GuildMembers
   ]
 });
-
-async function registerCommands() {
-  const token = process.env.DISCORD_TOKEN;
-  const clientId = process.env.CLIENT_ID;
-  const guildId = process.env.GUILD_ID;
-
-  if (!token || !clientId) {
-    console.warn("⚠️ Missing DISCORD_TOKEN or CLIENT_ID; skipping slash command registration.");
-    return;
-  }
-
-  const rest = new REST({ version: "10" }).setToken(token);
-
-  try {
-    if (guildId) {
-      await rest.put(Routes.applicationGuildCommands(clientId, guildId), { body: commands });
-      await rest.put(Routes.applicationCommands(clientId), { body: [] });
-      console.log(`✅ Registered ${commands.length} guild slash commands for ${guildId} (cleared legacy global commands)`);
-    } else {
-      await rest.put(Routes.applicationCommands(clientId), { body: commands });
-      console.log(`✅ Registered ${commands.length} global slash commands`);
-    }
-  } catch (error) {
-    console.error("Failed to register slash commands:", error);
-  }
-}
 
 client.once("ready", async () => {
   console.log(`🦉 Hootie 2.0 is awake as ${client.user.tag}`);
 
-  client.user.setPresence({
-    activities: [{ name: "over The Nest 🖤", type: ActivityType.Watching }],
-    status: "online"
-  });
+  const rest = new REST({ version: "10" }).setToken(process.env.DISCORD_TOKEN);
+  try {
+    if (process.env.GUILD_ID) {
+      await rest.put(
+        Routes.applicationGuildCommands(client.user.id, process.env.GUILD_ID),
+        { body: commands }
+      );
+      console.log(`✅ Registered ${commands.length} guild slash commands`);
+    } else {
+      await rest.put(Routes.applicationCommands(client.user.id), { body: commands });
+      console.log(`✅ Registered ${commands.length} global slash commands`);
+    }
+  } catch (err) {
+    console.error("Failed to register slash commands:", err);
+  }
 
-  ensureWeeklyChallenges(weekStart(localDate("America/Los_Angeles")));
-  restoreActiveChannelGames();
   restoreCreatureSpawns(client);
-  await checkJailSentences(client);
-
-  setInterval(() => {
-    checkJailSentences(client).catch(err => console.error("Jail check error:", err));
-  }, 60 * 1000);
+  startTreeScheduler(client);
+  if (typeof restoreJailTimers === "function") restoreJailTimers(client);
 });
 
 client.on("messageCreate", async message => {
-  if (message.author.bot || !message.guild) return;
+  if (!message.guild || message.author.bot) return;
 
   try {
-    const trimmed = message.content.trim();
-    const lower = trimmed.toLowerCase();
+    const caught = await trySpeedCatchInChat(message);
+    if (caught) return;
 
-    if (lower === "catch") {
-      const caught = await trySpeedCatchInChat(message);
-      if (caught) return;
+    const watered = await handleTreeReplyInChat(message);
+    if (watered) return;
+
+    if (typeof handleArcadeChatInput === "function") {
+      await handleArcadeChatInput(message);
     }
-
-    if (lower === "!story start") {
-      await handleStoryPrefixCommand(message, "start");
-      return;
-    }
-
-    if (lower === "!story end") {
-      await handleStoryPrefixCommand(message, "end");
-      return;
-    }
-
-    const activeGame = getActiveChannelGame(message.guild.id, message.channel.id);
-    if (!activeGame) return;
-
-    if (activeGame.game_type === "madlibs") {
-      await processMadlibsMessage(message);
-    } else if (activeGame.game_type === "story") {
-      await processStoryMessage(message);
-    } else if (activeGame.game_type === "lastletter") {
-      await processLastLetterMessage(message);
-    }
-  } catch (error) {
-    console.error("Message handler error:", error);
+  } catch (err) {
+    console.error("messageCreate handler error:", err);
   }
 });
 
 client.on("interactionCreate", async interaction => {
+  if (interaction.isAutocomplete()) {
+    const focused = interaction.options.getFocused(true);
+    if (focused.name === "creature" || focused.name === "offer" || focused.name === "request") {
+      const q = focused.value.toLowerCase();
+      const rows = db.prepare(`SELECT creature_name FROM creature_catalog ORDER BY creature_name ASC`).all();
+      const matches = rows
+        .filter(r => r.creature_name.toLowerCase().includes(q))
+        .slice(0, 25)
+        .map(r => ({ name: r.creature_name, value: r.creature_name }));
+      await interaction.respond(matches).catch(() => {});
+    }
+    return;
+  }
+
+  if (!interaction.isChatInputCommand()) return;
+
   try {
-    // 1. Autocomplete
-    if (interaction.isAutocomplete()) {
-      const focused = interaction.options.getFocused(true);
-
-      if (focused.name === "zone") {
-        const query = focused.value.toLowerCase();
-        const matches = TIMEZONES
-          .filter(z => z.toLowerCase().includes(query))
-          .slice(0, 25)
-          .map(z => ({ name: z, value: z }));
-        await interaction.respond(matches);
-        return;
-      }
-
-      if (focused.name === "creature") {
-        const query = focused.value.toLowerCase();
-        const catalog = db.prepare(`SELECT creature_id, creature_name, rarity FROM creature_catalog ORDER BY creature_name`).all();
-        const matches = catalog
-          .filter(c => c.creature_name.toLowerCase().includes(query) || c.creature_id.toLowerCase().includes(query))
-          .slice(0, 25)
-          .map(c => ({ name: `${c.creature_name} (${c.rarity})`, value: c.creature_name }));
-        await interaction.respond(matches);
-      }
-      return;
+    switch (interaction.commandName) {
+      case "creatures":
+        await handleCreatureCommand(interaction, client);
+        break;
+      case "tree":
+        await handleTreeCommand(interaction);
+        break;
+      case "lounge":
+        await handleLoungeCommand(interaction);
+        break;
+      case "arcade":
+        await handleArcadeCommand(interaction);
+        break;
+      case "leaderboard":
+        await handleLeaderboardCommand(interaction);
+        break;
+      case "wellness":
+        await handleWellnessCommand(interaction);
+        break;
+      case "jail":
+        await handleJailCommand(interaction);
+        break;
+      case "nest":
+        await interaction.reply({
+          embeds: [
+            makeEmbed(
+              "🕯️ The Hollow — Community Lounge",
+              "A cozy, unhurried community built around good conversation, our shared Conservatory Christmas Tree, and the Hollow Creature trading card archive.",
+              COLORS.burgundy
+            )
+          ]
+        });
+        break;
+      case "help":
+        await interaction.reply({
+          embeds: [
+            makeEmbed(
+              "📜 The Hollow — Command Directory",
+              "**🍷 The Parlor (`#general-lounge`)**\n" +
+              "• `/lounge cheers` — Give a public shout-out (+10 Hollow Coins)\n" +
+              "• `/lounge topic` — Post a conversation starter\n" +
+              "• `/lounge spotlight` — View recent community cheers\n\n" +
+              "**🎄 Conservatory Tree (`#hollow-tree`)**\n" +
+              "• `/tree view` — View our Christmas tree's growth, ornaments & caretakers\n" +
+              "• `/tree prompt` — Post today's get-to-know-you question\n" +
+              "• `/tree answer` — Answer today's question to water the tree (+5 Hollow Coins)\n\n" +
+              "**🦉 Wild Hollow (`#wild-hollow`)**\n" +
+              "• Type `catch` in chat when a wild creature spawns\n" +
+              "• `/creatures binder` — Open your 9-pocket leather card binder\n" +
+              "• `/creatures profile` • `/creatures shop` • `/creatures trade` • `/creatures daily`\n\n" +
+              "**🎲 Midnight Arcade (`#midnight-arcade`)**\n" +
+              "• `/arcade dashboard` • `/arcade menu` • `/arcade madlibs` • `/leaderboard`",
+              COLORS.charcoal
+            )
+          ],
+          ephemeral: true
+        });
+        break;
+      case "ping":
+        await interaction.reply({ content: `🦉 Pong! Latency: **${client.ws.ping}ms**`, ephemeral: true });
+        break;
     }
-
-    // 2. Buttons
-    if (interaction.isButton()) {
-      const parts = interaction.customId.split(":");
-
-      if (parts[0] === "hootie") {
-        const [, tab, targetUserId] = parts;
-        const targetUser = await client.users.fetch(targetUserId).catch(() => interaction.user);
-        const stats = getStats(targetUser.id);
-        const payload = await dashboardPayload(targetUser, stats, tab);
-        await interaction.update({ ...payload, attachments: [] });
-        return;
-      }
-
-      if (parts[0] === "arcade") {
-        const [, tab, targetUserId] = parts;
-        const targetUser = await client.users.fetch(targetUserId).catch(() => interaction.user);
-        const payload = await buildArcadeDashboardPayload(targetUser, tab);
-        await interaction.update({ ...payload, attachments: [] });
-        return;
-      }
-
-      if (parts[0] === "lb") {
-        const ranking = parts[1] || "weekly";
-        const payload = await buildLeaderboardPayload(ranking, client);
-        await interaction.update({ ...payload, attachments: [] });
-        return;
-      }
-    }
-
-    // 3. Select Menus
-    if (interaction.isStringSelectMenu()) {
-      if (interaction.customId === "help:category") {
-        const category = interaction.values[0] || "wellness";
-        await interaction.update(buildHelpPayload(category));
-        return;
-      }
-    }
-
-    // 4. Slash Commands
-    if (!interaction.isChatInputCommand()) return;
-
-    const { commandName } = interaction;
-
-    if (commandName === "wellness") {
-      await handleWellnessCommand(interaction);
-    } else if (commandName === "arcade") {
-      await handleArcadeCommand(interaction);
-    } else if (commandName === "creatures") {
-      await handleCreatureCommand(interaction, client);
-    } else if (commandName === "leaderboard") {
-      const ranking = interaction.options.getString("ranking") || "weekly";
-      await interaction.deferReply();
-      const payload = await buildLeaderboardPayload(ranking, client);
-      await interaction.editReply(payload);
-    } else if (commandName === "jail") {
-      await handleJailCommand(interaction, client);
-    } else if (commandName === "nest") {
-      const logo = getLogoAttachment();
-      const embed = makeEmbed(
-        "🖤 WELCOME TO THE NEST",
-        "Hootie 2.0 watches over our cozy nocturnal sanctuary—tracking daily wellness rituals, hosting Midnight Arcade word games, and guarding the wild creatures of the Hollow.\n\n" +
-        "Use `/help` to explore every command category!",
-        COLORS.burgundy
-      );
-      if (logo) embed.setThumbnail("attachment://hootie-logo.jpg");
-
-      await interaction.reply({
-        embeds: [embed],
-        ...(logo ? { files: [logo] } : {})
-      });
-    } else if (commandName === "help") {
-      await interaction.reply(buildHelpPayload("wellness"));
-    } else if (commandName === "ping") {
-      const latency = Math.round(client.ws.ping);
-      await interaction.reply({
-        embeds: [makeEmbed("🦉 HOOT!", `Hootie 2.0 is awake and watching the rafters.\n**Gateway Latency:** ${latency}ms`, COLORS.charcoal)]
-      });
-    }
-  } catch (error) {
-    console.error("Interaction error:", error);
-    const payload = { content: "⚠️ Something ruffled my feathers while running that command. Please try again!" };
+  } catch (err) {
+    console.error(`Command error (${interaction.commandName}):`, err);
+    const msg = { content: "⚠️ Something went wrong running that command.", ephemeral: true };
     if (interaction.deferred || interaction.replied) {
-      await interaction.followUp(payload).catch(() => {});
+      await interaction.followUp(msg).catch(() => {});
     } else {
-      await interaction.reply(payload).catch(() => {});
+      await interaction.reply(msg).catch(() => {});
     }
   }
 });
 
-(async () => {
-  await registerCommands();
-  await client.login(process.env.DISCORD_TOKEN);
-})();
+client.login(process.env.DISCORD_TOKEN);
