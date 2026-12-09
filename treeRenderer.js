@@ -1,5 +1,34 @@
-const { createCanvas } = require("@napi-rs/canvas");
+const { createCanvas, GlobalFonts } = require("@napi-rs/canvas");
 const { AttachmentBuilder } = require("discord.js");
+const fs = require("fs");
+const path = require("path");
+
+// Register bundled Roboto fonts if present on Railway
+const ROBOTO_REGULAR = path.join(
+  __dirname,
+  "node_modules",
+  "@fontsource",
+  "roboto",
+  "files",
+  "roboto-latin-400-normal.woff2"
+);
+const ROBOTO_BOLD = path.join(
+  __dirname,
+  "node_modules",
+  "@fontsource",
+  "roboto",
+  "files",
+  "roboto-latin-700-normal.woff2"
+);
+
+let UI_FONT = "sans-serif";
+if (fs.existsSync(ROBOTO_REGULAR)) {
+  GlobalFonts.registerFromPath(ROBOTO_REGULAR, "Roboto");
+  if (fs.existsSync(ROBOTO_BOLD)) {
+    GlobalFonts.registerFromPath(ROBOTO_BOLD, "Roboto");
+  }
+  UI_FONT = "Roboto, sans-serif";
+}
 
 function roundRect(ctx, x, y, width, height, radius) {
   ctx.beginPath();
@@ -13,6 +42,60 @@ function roundRect(ctx, x, y, width, height, radius) {
   ctx.lineTo(x, y + radius);
   ctx.quadraticCurveTo(x, y, x + radius, y);
   ctx.closePath();
+}
+
+// Convert fancy Unicode serif/script/fraktur/monospace display names into clean readable text
+// and strip emojis/unsupported glyphs so Linux canvas never renders tofu boxes
+function sanitizeCanvasName(rawName, fallbackUsername) {
+  const tryClean = str => {
+    if (!str) return "";
+    // NFKD converts Mathematical Bold/Italic/Script/Fraktur/Fullwidth characters to standard ASCII letters
+    const normalized = str.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+    // Keep standard Latin letters, numbers, spaces, and common punctuation
+    const asciiSafe = normalized
+      .replace(/[^\x20-\x7E\u00C0-\u00FF]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    return asciiSafe;
+  };
+
+  const cleanedDisplay = tryClean(rawName);
+  if (cleanedDisplay.length >= 2) return cleanedDisplay;
+
+  const cleanedUser = tryClean(fallbackUsername);
+  if (cleanedUser.length >= 2) return cleanedUser;
+
+  return "Hollow Owl";
+}
+
+function drawWaterDropIcon(ctx, cx, cy, size = 6) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - size * 1.35);
+  ctx.bezierCurveTo(
+    cx + size * 1.15,
+    cy - size * 0.1,
+    cx + size * 1.1,
+    cy + size * 1.15,
+    cx,
+    cy + size * 1.15
+  );
+  ctx.bezierCurveTo(
+    cx - size * 1.1,
+    cy + size * 1.15,
+    cx - size * 1.15,
+    cy - size * 0.1,
+    cx,
+    cy - size * 1.35
+  );
+  ctx.closePath();
+
+  const dropGrad = ctx.createLinearGradient(cx, cy - size, cx, cy + size);
+  dropGrad.addColorStop(0, "#bae6fd");
+  dropGrad.addColorStop(1, "#38bdf8");
+  ctx.fillStyle = dropGrad;
+  ctx.fill();
+  ctx.restore();
 }
 
 function getTreeStageInfo(waterCount) {
@@ -140,10 +223,14 @@ async function renderCommunityTree(options = {}, fallbackCaretakers = null) {
     [];
 
   const topCaretakers = Array.isArray(rawCaretakers)
-    ? rawCaretakers.map(c => ({
-        username: c?.username || c?.displayName || c?.name || (c?.user_id ? `Owl ${String(c.user_id).slice(-4)}` : "Owl"),
-        count: Number(c?.count ?? c?.drops ?? c?.water_count ?? c?.total ?? 1)
-      }))
+    ? rawCaretakers.map(c => {
+        const rawDisplay = c?.displayName || c?.username || c?.name || "";
+        const rawFallback = c?.rawUsername || c?.username || (c?.user_id ? `Owl ${String(c.user_id).slice(-4)}` : "Owl");
+        return {
+          username: sanitizeCanvasName(rawDisplay, rawFallback),
+          count: Number(c?.count ?? c?.drops ?? c?.water_count ?? c?.total ?? 1)
+        };
+      })
     : [];
 
   const width = 920;
@@ -328,16 +415,19 @@ async function renderCommunityTree(options = {}, fallbackCaretakers = null) {
   ctx.stroke();
 
   ctx.fillStyle = "#c5a059";
-  ctx.font = "bold 13px Georgia, serif";
+  ctx.font = `bold 13px Georgia, ${UI_FONT}`;
   ctx.fillText("THE CONSERVATORY", panelX + 22, panelY + 34);
 
+  // Auto-scale title font so "The Hollow Christmas Tree" fits cleanly on one line
+  const cleanTreeTitle = sanitizeCanvasName(treeName, "The Hollow Christmas Tree");
   ctx.fillStyle = "#f4efe6";
-  ctx.font = "bold 20px Georgia, serif";
-  const displayTitle = treeName.length > 24 ? `${treeName.slice(0, 21)}...` : treeName;
-  ctx.fillText(displayTitle, panelX + 22, panelY + 64);
+  ctx.font = cleanTreeTitle.length > 21
+    ? `bold 18px Georgia, ${UI_FONT}`
+    : `bold 21px Georgia, ${UI_FONT}`;
+  ctx.fillText(cleanTreeTitle.slice(0, 27), panelX + 22, panelY + 64);
 
   ctx.fillStyle = "#9fb3c8";
-  ctx.font = "14px sans-serif";
+  ctx.font = `14px ${UI_FONT}`;
   ctx.fillText(`Stage ${stageInfo.stage}: ${stageInfo.name}`, panelX + 22, panelY + 90);
 
   ctx.strokeStyle = "rgba(197, 160, 89, 0.25)";
@@ -347,17 +437,17 @@ async function renderCommunityTree(options = {}, fallbackCaretakers = null) {
   ctx.stroke();
 
   ctx.fillStyle = "#e0b04b";
-  ctx.font = "bold 26px Georgia, serif";
+  ctx.font = `bold 26px Georgia, ${UI_FONT}`;
   ctx.fillText(`${waterCount}`, panelX + 22, panelY + 150);
   ctx.fillStyle = "#cbd5e1";
-  ctx.font = "12px sans-serif";
+  ctx.font = `12px ${UI_FONT}`;
   ctx.fillText("WATER DROPS", panelX + 22, panelY + 168);
 
   ctx.fillStyle = "#7dd3fc";
-  ctx.font = "bold 26px Georgia, serif";
+  ctx.font = `bold 26px Georgia, ${UI_FONT}`;
   ctx.fillText(`${Math.max(0, daysUntilChristmas)}d`, panelX + 165, panelY + 150);
   ctx.fillStyle = "#cbd5e1";
-  ctx.font = "12px sans-serif";
+  ctx.font = `12px ${UI_FONT}`;
   ctx.fillText("UNTIL DEC 25", panelX + 165, panelY + 168);
 
   const barX = panelX + 22;
@@ -381,7 +471,7 @@ async function renderCommunityTree(options = {}, fallbackCaretakers = null) {
   }
 
   ctx.fillStyle = "#94a3b8";
-  ctx.font = "12px sans-serif";
+  ctx.font = `12px ${UI_FONT}`;
   ctx.fillText(
     stageInfo.nextThreshold
       ? `${waterCount} / ${stageInfo.nextThreshold} drops to next growth stage`
@@ -391,30 +481,34 @@ async function renderCommunityTree(options = {}, fallbackCaretakers = null) {
   );
 
   ctx.fillStyle = "#c5a059";
-  ctx.font = "bold 13px Georgia, serif";
+  ctx.font = `bold 13px Georgia, ${UI_FONT}`;
   ctx.fillText("TOP CARETAKERS", panelX + 22, panelY + 272);
 
   if (!topCaretakers.length) {
     ctx.fillStyle = "#94a3b8";
-    ctx.font = "13px sans-serif";
+    ctx.font = `13px ${UI_FONT}`;
     ctx.fillText("Reply to today's prompt in", panelX + 22, panelY + 302);
     ctx.fillText("#hollow-tree to water first!", panelX + 22, panelY + 322);
   } else {
     topCaretakers.slice(0, 5).forEach((c, idx) => {
       const rowY = panelY + 302 + idx * 28;
       ctx.fillStyle = idx === 0 ? "#f6d365" : "#e2e8f0";
-      ctx.font = idx === 0 ? "bold 14px sans-serif" : "14px sans-serif";
+      ctx.font = idx === 0 ? `bold 14px ${UI_FONT}` : `14px ${UI_FONT}`;
       const label = `${idx + 1}. ${c.username}`;
       ctx.fillText(label.slice(0, 20), panelX + 22, rowY);
 
+      // Draw crisp count + vector water droplet icon (no missing emoji box)
       ctx.fillStyle = "#7dd3fc";
-      ctx.font = "bold 13px sans-serif";
-      ctx.fillText(`${c.count} 💧`, panelX + panelW - 62, rowY);
+      ctx.font = `bold 13px ${UI_FONT}`;
+      ctx.textAlign = "right";
+      ctx.fillText(`${c.count}`, panelX + panelW - 38, rowY);
+      ctx.textAlign = "left";
+      drawWaterDropIcon(ctx, panelX + panelW - 27, rowY - 4, 5.5);
     });
   }
 
   ctx.fillStyle = "#94a3b8";
-  ctx.font = "italic 12px Georgia, serif";
+  ctx.font = `italic 12px Georgia, ${UI_FONT}`;
   ctx.fillText("Answer daily prompts in #hollow-tree", panelX + 22, panelY + 474);
   ctx.fillText("to grow the tree & hang ornaments.", panelX + 22, panelY + 492);
   ctx.restore();
