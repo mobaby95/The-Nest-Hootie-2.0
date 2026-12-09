@@ -108,9 +108,18 @@ function drawStar(ctx, cx, cy, spikes, outerRadius, innerRadius) {
   ctx.restore();
 }
 
-async function renderCommunityTree(options = {}) {
+async function renderCommunityTree(options = {}, fallbackCaretakers = null) {
+  const treeName =
+    options.tree_name || options.treeName || options.name || "Hollow Christmas Tree";
+
   const waterCount = Number(
-    options.waterCount ?? options.totalWater ?? options.drops ?? options.water ?? 0
+    options.waterCount ??
+    options.water_drops ??
+    options.totalDrops ??
+    options.totalWater ??
+    options.drops ??
+    options.water ??
+    0
   );
 
   const rawOrnaments = options.ornamentColors ?? options.ornaments ?? [];
@@ -119,10 +128,17 @@ async function renderCommunityTree(options = {}) {
     : [];
 
   const daysUntilChristmas = Number(
-    options.daysUntilChristmas ?? options.daysLeft ?? options.daysRemaining ?? 17
+    options.daysUntilChristmas ?? options.daysLeft ?? options.daysRemaining ?? 16
   );
 
-  const rawCaretakers = options.topCaretakers ?? options.caretakers ?? options.contributors ?? [];
+  const rawCaretakers =
+    options.topCaretakers ??
+    options.topWaterers ??
+    options.caretakers ??
+    options.contributors ??
+    fallbackCaretakers ??
+    [];
+
   const topCaretakers = Array.isArray(rawCaretakers)
     ? rawCaretakers.map(c => ({
         username: c?.username || c?.displayName || c?.name || (c?.user_id ? `Owl ${String(c.user_id).slice(-4)}` : "Owl"),
@@ -316,8 +332,9 @@ async function renderCommunityTree(options = {}) {
   ctx.fillText("THE CONSERVATORY", panelX + 22, panelY + 34);
 
   ctx.fillStyle = "#f4efe6";
-  ctx.font = "bold 22px Georgia, serif";
-  ctx.fillText("Hollow Christmas Tree", panelX + 22, panelY + 64);
+  ctx.font = "bold 20px Georgia, serif";
+  const displayTitle = treeName.length > 24 ? `${treeName.slice(0, 21)}...` : treeName;
+  ctx.fillText(displayTitle, panelX + 22, panelY + 64);
 
   ctx.fillStyle = "#9fb3c8";
   ctx.font = "14px sans-serif";
