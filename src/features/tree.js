@@ -266,8 +266,11 @@ async function handleTreeCommand(interaction) {
       const userObj = member?.user || await interaction.client.users.fetch(r.user_id).catch(() => null);
       const name = member?.displayName || userObj?.username || "Hollow Owl";
       topCaretakers.push({
+        user_id: r.user_id,
         username: name,
-        count: r.drops
+        name,
+        count: r.drops,
+        drops: r.drops
       });
     }
 
@@ -276,12 +279,27 @@ async function handleTreeCommand(interaction) {
       (_, idx) => ORNAMENT_PALETTE[idx % ORNAMENT_PALETTE.length]
     );
 
-    // Pass the single options object that renderCommunityTree expects
+    const daysLeft = getDaysUntilChristmas();
+
     const card = await renderCommunityTreeCard({
+      ...tree,
+      treeName: tree.tree_name,
+      tree_name: tree.tree_name,
       waterCount: tree.water_drops,
+      water_drops: tree.water_drops,
+      drops: tree.water_drops,
+      totalDrops: tree.water_drops,
+      totalWater: tree.water_drops,
+      water: tree.water_drops,
       ornamentColors,
-      daysUntilChristmas: getDaysUntilChristmas(),
-      topCaretakers
+      ornaments: ornamentColors,
+      daysUntilChristmas: daysLeft,
+      daysLeft,
+      daysRemaining: daysLeft,
+      topCaretakers,
+      topWaterers: topCaretakers,
+      caretakers: topCaretakers,
+      contributors: topCaretakers
     });
 
     const ended = isPastChristmasSeason();
