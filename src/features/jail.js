@@ -936,5 +936,6 @@ async function handleJailCommand(interaction) {
 module.exports = {
   handleJailCommand,
   startJailScheduler,
+  restoreJailTimers: startJailScheduler,
   checkExpiredJailSentences
 };
