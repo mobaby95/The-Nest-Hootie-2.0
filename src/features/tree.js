@@ -27,12 +27,33 @@ const TREE_PROMPTS = [
   "🎄 Merry Christmas! Share a favorite moment from this year or a cozy wish for the community!"
 ];
 
+const ORNAMENT_PALETTE = ["crimson", "gold", "emerald", "sapphire", "plum", "pearl"];
+
 let treeSchedulerInterval = null;
 
 function isPastChristmasSeason() {
   const now = new Date();
   const seasonEnd = new Date(Date.UTC(now.getFullYear(), 11, 26, 8, 0, 0));
   return now > seasonEnd;
+}
+
+function getDaysUntilChristmas() {
+  const now = new Date();
+  const christmas = new Date(now.getFullYear(), 11, 25);
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.ceil((christmas - startOfToday) / (1000 * 60 * 60 * 24));
+  return Math.max(0, diffDays);
+}
+
+function findTreeChannel(guild) {
+  const envChanId = (process.env.TREE_CHANNEL_ID || "").trim();
+  if (envChanId && guild.channels.cache.has(envChanId)) {
+    return guild.channels.cache.get(envChanId);
+  }
+  return guild.channels.cache.find(c => {
+    const n = c.name.toLowerCase();
+    return c.isTextBased() && (n.includes("hollow-tree") || n.includes("christmas-tree"));
+  }) || null;
 }
 
 function getOrCreateTree(guildId) {
@@ -64,7 +85,7 @@ async function postPromptToChannel(channel, guildId) {
   const embed = makeEmbed(
     title,
     `> **${next.text}**\n\n` +
-    `💬 **Reply directly to this message** (or use \`/tree answer\`) to share your answer, water **${tree.tree_name}** (+1 💧), and earn **+5 Hollow Coins**.`,
+    `💬 **Reply in this channel** (or use \`/tree answer\`) to share your answer, water **${tree.tree_name}** (+1 💧), and earn **+5 Hollow Coins**.`,
     COLORS.crimson
   );
 
@@ -125,9 +146,13 @@ async function waterTreeForUser(guild, user, answerText, promptText) {
       VALUES (?, ?, ?, ?, ?)
     `).run(guild.id, user.id, promptText, answerText, today);
 
-    const newDrops = tree.water_drops + 1;
+    const totalCount = db.prepare(`
+      SELECT COUNT(*) AS n FROM tree_water_logs WHERE guild_id = ?
+    `).get(guild.id).n;
+
+    const newDrops = Math.max((tree.water_drops || 0) + 1, totalCount);
     const newLevel = Math.floor(newDrops / 10) + 1;
-    const leveledUp = newLevel > tree.level;
+    const leveledUp = newLevel > (tree.level || 1);
 
     db.prepare(`
       UPDATE community_tree
@@ -150,11 +175,26 @@ async function waterTreeForUser(guild, user, answerText, promptText) {
 
 async function handleTreeReplyInChat(message) {
   if (!message.guild || message.author.bot) return false;
-  if (!message.reference?.messageId) return false;
+  if (message.content?.startsWith("/")) return false;
 
   const tree = getOrCreateTree(message.guild.id);
-  if (!tree.active_message_id || message.reference.messageId !== tree.active_message_id) {
+  const detectedChannel = findTreeChannel(message.guild);
+  const treeChannelId = tree.channel_id || detectedChannel?.id;
+
+  const isReplyToPrompt =
+    Boolean(message.reference?.messageId) &&
+    Boolean(tree.active_message_id) &&
+    message.reference.messageId === tree.active_message_id;
+
+  const isMessageInTreeChannel =
+    Boolean(treeChannelId) && message.channel.id === treeChannelId;
+
+  if (!isReplyToPrompt && !isMessageInTreeChannel) {
     return false;
+  }
+
+  if (!tree.channel_id && isMessageInTreeChannel) {
+    db.prepare(`UPDATE community_tree SET channel_id = ? WHERE guild_id = ?`).run(message.channel.id, message.guild.id);
   }
 
   if (isPastChristmasSeason()) {
@@ -165,14 +205,12 @@ async function handleTreeReplyInChat(message) {
   }
 
   const answer = (message.content || "").trim();
-  if (answer.length < 4) {
-    await message.reply({
-      content: "🎄 Share a full answer (at least a few words) to water our Christmas Tree!"
-    }).catch(() => {});
-    return true;
+  if (answer.length < 3) {
+    return false;
   }
 
-  const promptText = TREE_PROMPTS[tree.active_prompt_id ?? 0] || TREE_PROMPTS[0];
+  const promptIndex = tree.active_prompt_id ?? 0;
+  const promptText = TREE_PROMPTS[promptIndex] || TREE_PROMPTS[0];
   const res = await waterTreeForUser(message.guild, message.author, answer, promptText);
 
   if (!res.ok) {
@@ -210,16 +248,42 @@ async function handleTreeCommand(interaction) {
       LIMIT 5
     `).all(guildId);
 
-    const topWaterers = [];
+    const totalLogged = db.prepare(`
+      SELECT COUNT(*) AS n FROM tree_water_logs WHERE guild_id = ?
+    `).get(guildId).n;
+
+    if (totalLogged > (tree.water_drops || 0)) {
+      tree.water_drops = totalLogged;
+      tree.level = Math.floor(totalLogged / 10) + 1;
+      db.prepare(`
+        UPDATE community_tree SET water_drops = ?, level = ? WHERE guild_id = ?
+      `).run(tree.water_drops, tree.level, guildId);
+    }
+
+    const topCaretakers = [];
     for (const r of rows) {
       const member = await interaction.guild.members.fetch(r.user_id).catch(() => null);
-      topWaterers.push({
-        username: member?.user?.username || "Hollow Owl",
-        drops: r.drops
+      const userObj = member?.user || await interaction.client.users.fetch(r.user_id).catch(() => null);
+      const name = member?.displayName || userObj?.username || "Hollow Owl";
+      topCaretakers.push({
+        username: name,
+        count: r.drops
       });
     }
 
-    const card = await renderCommunityTreeCard(tree, topWaterers);
+    const ornamentColors = Array.from(
+      { length: tree.water_drops },
+      (_, idx) => ORNAMENT_PALETTE[idx % ORNAMENT_PALETTE.length]
+    );
+
+    // Pass the single options object that renderCommunityTree expects
+    const card = await renderCommunityTreeCard({
+      waterCount: tree.water_drops,
+      ornamentColors,
+      daysUntilChristmas: getDaysUntilChristmas(),
+      topCaretakers
+    });
+
     const ended = isPastChristmasSeason();
     const activeQuestion = tree.active_prompt_id !== null
       ? TREE_PROMPTS[tree.active_prompt_id]
@@ -227,11 +291,11 @@ async function handleTreeCommand(interaction) {
 
     const footerNote = ended
       ? "✨ *Our 2026 Community Christmas Tree is complete and preserved as a holiday keepsake.*"
-      : `**Today's Question to Water the Tree:**\n> *${activeQuestion}*\n\nReply to the prompt message in chat or run \`/tree answer\` to add a drop & ornament.`;
+      : `**Today's Question to Water the Tree:**\n> *${activeQuestion}*\n\nPost your answer in \`#hollow-tree\` or run \`/tree answer\` to add a drop & ornament.`;
 
     const embed = makeEmbed(
-      `🎄 ${tree.tree_name} — Level ${tree.level}`,
-      `**Current Stage:** ${card.stage.name}\n` +
+      `🎄 ${tree.tree_name} — Level ${card.stageInfo.stage}`,
+      `**Current Stage:** ${card.stageInfo.name}\n` +
       `**Total Water Drops:** 💧 ${tree.water_drops}\n\n` +
       footerNote,
       COLORS.crimson
@@ -259,7 +323,7 @@ async function handleTreeCommand(interaction) {
     const embed = makeEmbed(
       title,
       `> **${next.text}**\n\n` +
-      `💬 **Reply directly to this message** (or use \`/tree answer\`) to share your answer, water **${tree.tree_name}** (+1 💧), and earn **+5 Hollow Coins**.`,
+      `💬 **Reply in this channel** (or use \`/tree answer\`) to share your answer, water **${tree.tree_name}** (+1 💧), and earn **+5 Hollow Coins**.`,
       COLORS.crimson
     );
 
