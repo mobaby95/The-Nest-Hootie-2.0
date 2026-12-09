@@ -88,7 +88,6 @@ async function renderNaughtyNestCard(user, minutes, reason) {
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext("2d");
 
-  // Deep espresso & midnight library background
   const bgGrad = ctx.createLinearGradient(0, 0, width, height);
   bgGrad.addColorStop(0, "#14100e");
   bgGrad.addColorStop(0.5, "#1c1613");
@@ -97,7 +96,6 @@ async function renderNaughtyNestCard(user, minutes, reason) {
   roundRect(ctx, 0, 0, width, height, 20);
   ctx.fill();
 
-  // Warm candlelight radial glow
   const candleGlow = ctx.createRadialGradient(170, 250, 15, 170, 250, 210);
   candleGlow.addColorStop(0, "rgba(212, 163, 89, 0.22)");
   candleGlow.addColorStop(0.55, "rgba(138, 90, 43, 0.08)");
@@ -105,7 +103,6 @@ async function renderNaughtyNestCard(user, minutes, reason) {
   ctx.fillStyle = candleGlow;
   ctx.fillRect(0, 0, width, height);
 
-  // Outer antique brushed-brass border + inner hairline rule
   ctx.strokeStyle = "#c5a059";
   ctx.lineWidth = 3;
   roundRect(ctx, 6, 6, width - 12, height - 12, 16);
@@ -116,7 +113,6 @@ async function renderNaughtyNestCard(user, minutes, reason) {
   roundRect(ctx, 14, 14, width - 28, height - 28, 12);
   ctx.stroke();
 
-  // Top Header Plaque
   const headerGrad = ctx.createLinearGradient(28, 26, width - 28, 26);
   headerGrad.addColorStop(0, "#241914");
   headerGrad.addColorStop(0.5, "#2f2019");
@@ -136,7 +132,6 @@ async function renderNaughtyNestCard(user, minutes, reason) {
   ctx.fillText("WELCOME TO THE NAUGHTY NEST", width / 2, 64);
   ctx.textAlign = "left";
 
-  // Left: Avatar inside antique brass birdcage
   const cageCx = 168;
   const cageTopY = 104;
   const cageW = 198;
@@ -201,7 +196,6 @@ async function renderNaughtyNestCard(user, minutes, reason) {
   ctx.stroke();
   ctx.restore();
 
-  // Right Study Plaque Panel
   const panelX = 300;
   const panelY = 110;
   const panelW = width - panelX - 28;
@@ -267,14 +261,13 @@ async function renderNaughtyNestCard(user, minutes, reason) {
   return new AttachmentBuilder(buffer, { name: "naughty-nest.png" });
 }
 
-// Card 2: For #general-chat (same Dark Academia study plaque aesthetic, clean brass portrait without birdcage)
+// Card 2: For #general-chat lock notice (same Dark Academia study plaque aesthetic, brass portrait without birdcage)
 async function renderPublicJailNoticeCard(user, minutes, reason) {
   const width = 840;
   const height = 400;
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext("2d");
 
-  // Matching deep espresso & midnight library background
   const bgGrad = ctx.createLinearGradient(0, 0, width, height);
   bgGrad.addColorStop(0, "#14100e");
   bgGrad.addColorStop(0.5, "#1c1613");
@@ -283,7 +276,6 @@ async function renderPublicJailNoticeCard(user, minutes, reason) {
   roundRect(ctx, 0, 0, width, height, 20);
   ctx.fill();
 
-  // Warm candlelight radial glow behind portrait
   const candleGlow = ctx.createRadialGradient(165, 240, 15, 165, 240, 195);
   candleGlow.addColorStop(0, "rgba(212, 163, 89, 0.20)");
   candleGlow.addColorStop(0.55, "rgba(138, 90, 43, 0.07)");
@@ -291,7 +283,6 @@ async function renderPublicJailNoticeCard(user, minutes, reason) {
   ctx.fillStyle = candleGlow;
   ctx.fillRect(0, 0, width, height);
 
-  // Outer antique brushed-brass border + inner hairline rule
   ctx.strokeStyle = "#c5a059";
   ctx.lineWidth = 3;
   roundRect(ctx, 6, 6, width - 12, height - 12, 16);
@@ -302,7 +293,6 @@ async function renderPublicJailNoticeCard(user, minutes, reason) {
   roundRect(ctx, 14, 14, width - 28, height - 28, 12);
   ctx.stroke();
 
-  // Top Header Plaque
   const headerGrad = ctx.createLinearGradient(28, 26, width - 28, 26);
   headerGrad.addColorStop(0, "#241914");
   headerGrad.addColorStop(0.5, "#2f2019");
@@ -322,7 +312,6 @@ async function renderPublicJailNoticeCard(user, minutes, reason) {
   ctx.fillText("DISPATCH FROM THE HEARTH", width / 2, 63);
   ctx.textAlign = "left";
 
-  // Left: Brass-framed circular portrait (no birdcage)
   const cx = 165;
   const cy = 236;
   const radius = 84;
@@ -342,7 +331,6 @@ async function renderPublicJailNoticeCard(user, minutes, reason) {
   }
   ctx.restore();
 
-  // Double antique brass portrait ring
   ctx.strokeStyle = "#d4af64";
   ctx.lineWidth = 4.5;
   ctx.beginPath();
@@ -355,7 +343,6 @@ async function renderPublicJailNoticeCard(user, minutes, reason) {
   ctx.arc(cx, cy, radius + 7, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Right Study Plaque Panel
   const panelX = 295;
   const panelY = 108;
   const panelW = width - panelX - 28;
@@ -390,7 +377,6 @@ async function renderPublicJailNoticeCard(user, minutes, reason) {
   ctx.fillText("Hootie swooped down and escorted this owl", panelX + 26, panelY + 118);
   ctx.fillText("to The Naughty Nest for a quiet time-out.", panelX + 26, panelY + 141);
 
-  // Inner Sentence Ledger Box
   const boxX = panelX + 22;
   const boxY = panelY + 160;
   const boxW = panelW - 44;
@@ -422,11 +408,161 @@ async function renderPublicJailNoticeCard(user, minutes, reason) {
   return new AttachmentBuilder(buffer, { name: "naughty-nest-notice.png" });
 }
 
+// Card 3: Release Card (Dark Academia emerald-and-brass study plaque for #general-chat & #the-naughty-nest)
+async function renderReleaseCard(user, releasedByText, reason) {
+  const width = 840;
+  const height = 400;
+  const canvas = createCanvas(width, height);
+  const ctx = canvas.getContext("2d");
+
+  const bgGrad = ctx.createLinearGradient(0, 0, width, height);
+  bgGrad.addColorStop(0, "#121512");
+  bgGrad.addColorStop(0.5, "#181d18");
+  bgGrad.addColorStop(1, "#0f120f");
+  ctx.fillStyle = bgGrad;
+  roundRect(ctx, 0, 0, width, height, 20);
+  ctx.fill();
+
+  // Subtle sage & warm brass lantern glow behind portrait
+  const lanternGlow = ctx.createRadialGradient(165, 240, 15, 165, 240, 195);
+  lanternGlow.addColorStop(0, "rgba(116, 179, 142, 0.20)");
+  lanternGlow.addColorStop(0.55, "rgba(197, 160, 89, 0.08)");
+  lanternGlow.addColorStop(1, "rgba(18, 21, 18, 0)");
+  ctx.fillStyle = lanternGlow;
+  ctx.fillRect(0, 0, width, height);
+
+  // Outer antique brass border + inner hairline rule
+  ctx.strokeStyle = "#c5a059";
+  ctx.lineWidth = 3;
+  roundRect(ctx, 6, 6, width - 12, height - 12, 16);
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(197, 160, 89, 0.32)";
+  ctx.lineWidth = 1.2;
+  roundRect(ctx, 14, 14, width - 28, height - 28, 12);
+  ctx.stroke();
+
+  // Top Header Plaque (Deep Forest & Brass)
+  const headerGrad = ctx.createLinearGradient(28, 26, width - 28, 26);
+  headerGrad.addColorStop(0, "#19261d");
+  headerGrad.addColorStop(0.5, "#223327");
+  headerGrad.addColorStop(1, "#19261d");
+  ctx.fillStyle = headerGrad;
+  roundRect(ctx, 28, 26, width - 56, 58, 10);
+  ctx.fill();
+
+  ctx.strokeStyle = "rgba(197, 160, 89, 0.55)";
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, 28, 26, width - 56, 58, 10);
+  ctx.stroke();
+
+  ctx.fillStyle = "#e6c785";
+  ctx.font = "bold 24px Georgia, serif";
+  ctx.textAlign = "center";
+  ctx.fillText("FREEDOM UNLOCKED — COOP DOOR OPEN", width / 2, 63);
+  ctx.textAlign = "left";
+
+  // Left: Brass-framed circular portrait
+  const cx = 165;
+  const cy = 236;
+  const radius = 84;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.clip();
+
+  try {
+    const avatarUrl = user.displayAvatarURL({ extension: "png", size: 512 });
+    const avatarImg = await loadImage(avatarUrl);
+    ctx.drawImage(avatarImg, cx - radius, cy - radius, radius * 2, radius * 2);
+  } catch {
+    ctx.fillStyle = "#1c241e";
+    ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+  }
+  ctx.restore();
+
+  ctx.strokeStyle = "#d4af64";
+  ctx.lineWidth = 4.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(143, 196, 163, 0.45)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius + 7, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Right Study Plaque Panel
+  const panelX = 295;
+  const panelY = 108;
+  const panelW = width - panelX - 28;
+  const panelH = 258;
+
+  ctx.fillStyle = "rgba(25, 31, 26, 0.92)";
+  roundRect(ctx, panelX, panelY, panelW, panelH, 12);
+  ctx.fill();
+
+  ctx.strokeStyle = "rgba(197, 160, 89, 0.42)";
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, panelX, panelY, panelW, panelH, 12);
+  ctx.stroke();
+
+  ctx.fillStyle = "#8fc4a3";
+  ctx.font = "bold 13px Georgia, serif";
+  ctx.fillText("RELEASED FROM THE NAUGHTY NEST", panelX + 26, panelY + 36);
+
+  ctx.fillStyle = "#f5efe6";
+  ctx.font = "bold 30px Georgia, serif";
+  ctx.fillText(user.username.slice(0, 20), panelX + 26, panelY + 74);
+
+  ctx.strokeStyle = "rgba(197, 160, 89, 0.25)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(panelX + 26, panelY + 90);
+  ctx.lineTo(panelX + panelW - 26, panelY + 90);
+  ctx.stroke();
+
+  ctx.fillStyle = "#d6ccc2";
+  ctx.font = "italic 16px Georgia, serif";
+  ctx.fillText("The coop latch has been lifted and this owl's", panelX + 26, panelY + 118);
+  ctx.fillText("perch and server roles have been restored.", panelX + 26, panelY + 141);
+
+  const boxX = panelX + 22;
+  const boxY = panelY + 160;
+  const boxW = panelW - 44;
+  const boxH = 78;
+
+  ctx.fillStyle = "#121713";
+  roundRect(ctx, boxX, boxY, boxW, boxH, 10);
+  ctx.fill();
+
+  ctx.strokeStyle = "rgba(197, 160, 89, 0.35)";
+  ctx.lineWidth = 1.2;
+  roundRect(ctx, boxX, boxY, boxW, boxH, 10);
+  ctx.stroke();
+
+  ctx.fillStyle = "#8fc4a3";
+  ctx.font = "bold 15px Georgia, serif";
+  ctx.fillText(`STATUS: ${releasedByText.toUpperCase()}`, boxX + 18, boxY + 31);
+
+  ctx.fillStyle = "#c9bfb5";
+  ctx.font = "14px Georgia, serif";
+  const shortReason = (reason || "Time served").length > 44
+    ? `${reason.slice(0, 41)}...`
+    : (reason || "Time served");
+  ctx.fillText(`ORIGINAL CHARGE: ${shortReason}`, boxX + 18, boxY + 58);
+
+  const buffer = canvas.toBuffer("image/png");
+  return new AttachmentBuilder(buffer, { name: "naughty-nest-release.png" });
+}
+
 async function releaseMemberFromJail(guild, record, releasedBy = "Timer Expired") {
   db.prepare(`UPDATE nest_jail SET active = 0 WHERE id = ?`).run(record.id);
 
   const member = await guild.members.fetch(record.user_id).catch(() => null);
-  if (!member) return false;
+  if (!member) return null;
 
   const jailRole = findJailRole(guild);
   if (jailRole && member.roles.cache.has(jailRole.id)) {
@@ -450,7 +586,38 @@ async function releaseMemberFromJail(guild, record, releasedBy = "Timer Expired"
     await member.roles.add(restorable, `Restored roles after Naughty Nest release`).catch(() => {});
   }
 
-  return true;
+  return member.user;
+}
+
+async function announceRelease(guild, user, releasedByLabel, reason, skipChannelId = null) {
+  const jailChannel = findJailChannel(guild);
+  const generalChannel = findGeneralChannel(guild);
+
+  const buildReleaseEmbed = () =>
+    makeEmbed(
+      "🕊️ FREEDOM UNLOCKED!",
+      `<@${user.id}> has been released from **The Naughty Nest** and their roles have been restored!\n\n` +
+      `**Release:** ${releasedByLabel}\n` +
+      `**Original Reason:** ${reason || "Time-out in The Naughty Nest"}`,
+      COLORS.gold || 0xc5a059
+    ).setImage("attachment://naughty-nest-release.png");
+
+  if (jailChannel && jailChannel.id !== skipChannelId) {
+    const jailAttachment = await renderReleaseCard(user, releasedByLabel, reason);
+    await jailChannel.send({
+      content: `<@${user.id}>`,
+      embeds: [buildReleaseEmbed()],
+      files: [jailAttachment]
+    }).catch(() => {});
+  }
+
+  if (generalChannel && generalChannel.id !== skipChannelId && generalChannel.id !== jailChannel?.id) {
+    const genAttachment = await renderReleaseCard(user, releasedByLabel, reason);
+    await generalChannel.send({
+      embeds: [buildReleaseEmbed()],
+      files: [genAttachment]
+    }).catch(() => {});
+  }
 }
 
 async function checkExpiredJailSentences(client) {
@@ -467,18 +634,9 @@ async function checkExpiredJailSentences(client) {
       continue;
     }
 
-    const released = await releaseMemberFromJail(guild, record, "Sentence Completed");
-    const jailChannel = findJailChannel(guild);
-    if (released && jailChannel) {
-      await jailChannel.send({
-        embeds: [
-          makeEmbed(
-            "🕊️ FREEDOM UNLOCKED!",
-            `<@${record.user_id}> has served their sentence in **The Naughty Nest** and had their roles restored.`,
-            COLORS.charcoal
-          )
-        ]
-      }).catch(() => {});
+    const user = await releaseMemberFromJail(guild, record, "Sentence Completed");
+    if (user) {
+      await announceRelease(guild, user, "Sentence Completed", record.reason);
     }
   }
 }
@@ -625,7 +783,6 @@ async function handleJailCommand(interaction) {
       COLORS.gold || 0xc5a059
     ).setImage("attachment://naughty-nest-notice.png");
 
-    // 1. Reply in the channel where /jail lock was run
     if (jailChannel && interaction.channelId === jailChannel.id) {
       const cardAttachment = await renderNaughtyNestCard(targetUser, minutes, reason);
       await interaction.editReply({
@@ -639,7 +796,6 @@ async function handleJailCommand(interaction) {
         files: [noticeAttachment]
       });
 
-      // Post the birdcage welcome card inside #the-naughty-nest
       if (jailChannel) {
         const cardAttachment = await renderNaughtyNestCard(targetUser, minutes, reason);
         await jailChannel.send({
@@ -650,7 +806,6 @@ async function handleJailCommand(interaction) {
       }
     }
 
-    // 2. Also post the portrait notice card in #general-chat if /jail lock was run from another channel
     if (generalChannel && generalChannel.id !== interaction.channelId && generalChannel.id !== jailChannel?.id) {
       const noticeAttachment = await renderPublicJailNoticeCard(targetUser, minutes, reason);
       await generalChannel.send({
@@ -668,23 +823,10 @@ async function handleJailCommand(interaction) {
       SELECT * FROM nest_jail WHERE guild_id = ? AND user_id = ? AND active = 1 ORDER BY id DESC LIMIT 1
     `).get(guild.id, targetUser.id);
 
-    if (!activeRecord) {
-      const member = await guild.members.fetch(targetUser.id).catch(() => null);
-      const jailRole = findJailRole(guild);
-      if (member && jailRole && member.roles.cache.has(jailRole.id)) {
-        await member.roles.remove(jailRole.id, `Released by ${interaction.user.username}`).catch(() => {});
-        await interaction.reply({
-          embeds: [
-            makeEmbed(
-              "🕊️ RELEASED FROM THE NAUGHTY NEST",
-              `Removed **${jailRole.name}** from <@${targetUser.id}>.`,
-              COLORS.charcoal
-            )
-          ]
-        });
-        return;
-      }
+    const member = await guild.members.fetch(targetUser.id).catch(() => null);
+    const jailRole = findJailRole(guild);
 
+    if (!activeRecord && !(member && jailRole && member.roles.cache.has(jailRole.id))) {
       await interaction.reply({
         content: `<@${targetUser.id}> does not have an active Naughty Nest sentence.`,
         ephemeral: true
@@ -692,17 +834,33 @@ async function handleJailCommand(interaction) {
       return;
     }
 
-    await releaseMemberFromJail(guild, activeRecord, interaction.user.username);
+    await interaction.deferReply();
 
-    await interaction.reply({
-      embeds: [
-        makeEmbed(
-          "🕊️ FREEDOM UNLOCKED!",
-          `<@${targetUser.id}> has been released from **The Naughty Nest** by <@${interaction.user.id}> and their previous roles have been restored.`,
-          COLORS.charcoal
-        )
-      ]
+    let reason = "Time-out in The Naughty Nest";
+    if (activeRecord) {
+      reason = activeRecord.reason || reason;
+      await releaseMemberFromJail(guild, activeRecord, interaction.user.username);
+    } else if (member && jailRole) {
+      await member.roles.remove(jailRole.id, `Released by ${interaction.user.username}`).catch(() => {});
+    }
+
+    const releasedByLabel = `Pardoned early by ${interaction.user.username}`;
+    const releaseEmbed = makeEmbed(
+      "🕊️ FREEDOM UNLOCKED!",
+      `<@${targetUser.id}> has been released from **The Naughty Nest** by <@${interaction.user.id}> and their roles have been restored!\n\n` +
+      `**Release:** ${releasedByLabel}\n` +
+      `**Original Reason:** ${reason}`,
+      COLORS.gold || 0xc5a059
+    ).setImage("attachment://naughty-nest-release.png");
+
+    const replyAttachment = await renderReleaseCard(targetUser, releasedByLabel, reason);
+    await interaction.editReply({
+      embeds: [releaseEmbed],
+      files: [replyAttachment]
     });
+
+    // Also announce the release in both #the-naughty-nest and #general-chat
+    await announceRelease(guild, targetUser, releasedByLabel, reason, interaction.channelId);
   }
 }
 
