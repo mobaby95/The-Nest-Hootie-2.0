@@ -17,6 +17,28 @@ db.exec(`
   );
 `);
 
+function findJailRole(guild) {
+  const envRoleId = (process.env.JAIL_ROLE_ID || "").trim();
+  if (envRoleId && guild.roles.cache.has(envRoleId)) {
+    return guild.roles.cache.get(envRoleId);
+  }
+  return guild.roles.cache.find(r => {
+    const n = r.name.toLowerCase();
+    return !r.managed && r.id !== guild.id && (n.includes("naughty") || n.includes("jail") || n.includes("time-out") || n.includes("timeout"));
+  }) || null;
+}
+
+function findJailChannel(guild) {
+  const envChanId = (process.env.JAIL_CHANNEL_ID || "").trim();
+  if (envChanId && guild.channels.cache.has(envChanId)) {
+    return guild.channels.cache.get(envChanId);
+  }
+  return guild.channels.cache.find(c => {
+    const n = c.name.toLowerCase();
+    return c.isTextBased() && (n.includes("naughty-nest") || n.includes("jail"));
+  }) || null;
+}
+
 function formatDuration(minutes) {
   if (!minutes || minutes <= 0) return "Indefinite (until released by staff)";
   if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"}`;
@@ -31,9 +53,9 @@ async function releaseMemberFromJail(guild, record, releasedBy = "Timer Expired"
   const member = await guild.members.fetch(record.user_id).catch(() => null);
   if (!member) return false;
 
-  const jailRoleId = process.env.JAIL_ROLE_ID;
-  if (jailRoleId && member.roles.cache.has(jailRoleId)) {
-    await member.roles.remove(jailRoleId, `Released from The Naughty Nest (${releasedBy})`).catch(() => {});
+  const jailRole = findJailRole(guild);
+  if (jailRole && member.roles.cache.has(jailRole.id)) {
+    await member.roles.remove(jailRole.id, `Released from The Naughty Nest (${releasedBy})`).catch(() => {});
   }
 
   let savedRoles = [];
@@ -46,7 +68,7 @@ async function releaseMemberFromJail(guild, record, releasedBy = "Timer Expired"
   const botHighestPos = guild.members.me?.roles?.highest?.position || 0;
   const restorable = savedRoles.filter(roleId => {
     const role = guild.roles.cache.get(roleId);
-    return role && !role.managed && role.id !== guild.id && role.id !== jailRoleId && role.position < botHighestPos;
+    return role && !role.managed && role.id !== guild.id && role.id !== jailRole?.id && role.position < botHighestPos;
   });
 
   if (restorable.length) {
@@ -71,20 +93,17 @@ async function checkExpiredJailSentences(client) {
     }
 
     const released = await releaseMemberFromJail(guild, record, "Sentence Completed");
-    const jailChannelId = process.env.JAIL_CHANNEL_ID;
-    if (released && jailChannelId) {
-      const ch = guild.channels.cache.get(jailChannelId);
-      if (ch?.isTextBased()) {
-        await ch.send({
-          embeds: [
-            makeEmbed(
-              "🕊️ SENTENCE COMPLETE — RELEASED",
-              `<@${record.user_id}> has served their time in **The Naughty Nest** and had their roles restored.`,
-              COLORS.charcoal
-            )
-          ]
-        }).catch(() => {});
-      }
+    const jailChannel = findJailChannel(guild);
+    if (released && jailChannel) {
+      await jailChannel.send({
+        embeds: [
+          makeEmbed(
+            "🕊️ SENTENCE COMPLETE — RELEASED",
+            `<@${record.user_id}> has served their time in **The Naughty Nest** and had their roles restored.`,
+            COLORS.charcoal
+          )
+        ]
+      }).catch(() => {});
     }
   }
 }
@@ -167,27 +186,26 @@ async function handleJailCommand(interaction) {
       return;
     }
 
-    const jailRoleId = process.env.JAIL_ROLE_ID;
-    if (!jailRoleId) {
-      await interaction.reply({
-        content: "`JAIL_ROLE_ID` is not set in Railway environment variables yet.",
-        ephemeral: true
-      });
-      return;
-    }
-
-    const jailRole = guild.roles.cache.get(jailRoleId);
+    const jailRole = findJailRole(guild);
     if (!jailRole) {
       await interaction.reply({
-        content: `Could not find the jail role matching \`JAIL_ROLE_ID\` (${jailRoleId}).`,
+        content: "Could not find a jail role. Make sure you have a role with `Naughty` or `Jail` in its name (and Hootie's role is above it).",
         ephemeral: true
       });
       return;
     }
 
     const botHighestPos = guild.members.me?.roles?.highest?.position || 0;
+    if (jailRole.position >= botHighestPos) {
+      await interaction.reply({
+        content: `I cannot assign **${jailRole.name}** because my bot role is below it in **Server Settings → Roles**. Drag Hootie above it and try again.`,
+        ephemeral: true
+      });
+      return;
+    }
+
     const removableRoles = member.roles.cache.filter(
-      r => !r.managed && r.id !== guild.id && r.id !== jailRoleId && r.position < botHighestPos
+      r => !r.managed && r.id !== guild.id && r.id !== jailRole.id && r.position < botHighestPos
     );
     const savedRoleIds = [...removableRoles.keys()];
 
@@ -219,12 +237,9 @@ async function handleJailCommand(interaction) {
 
     await interaction.reply({ embeds: [embed] });
 
-    const jailChannelId = process.env.JAIL_CHANNEL_ID;
-    if (jailChannelId && jailChannelId !== interaction.channelId) {
-      const jailChannel = guild.channels.cache.get(jailChannelId);
-      if (jailChannel?.isTextBased()) {
-        await jailChannel.send({ content: `<@${targetUser.id}>`, embeds: [embed] }).catch(() => {});
-      }
+    const jailChannel = findJailChannel(guild);
+    if (jailChannel && jailChannel.id !== interaction.channelId) {
+      await jailChannel.send({ content: `<@${targetUser.id}>`, embeds: [embed] }).catch(() => {});
     }
     return;
   }
@@ -237,14 +252,14 @@ async function handleJailCommand(interaction) {
 
     if (!activeRecord) {
       const member = await guild.members.fetch(targetUser.id).catch(() => null);
-      const jailRoleId = process.env.JAIL_ROLE_ID;
-      if (member && jailRoleId && member.roles.cache.has(jailRoleId)) {
-        await member.roles.remove(jailRoleId, `Released by ${interaction.user.username}`).catch(() => {});
+      const jailRole = findJailRole(guild);
+      if (member && jailRole && member.roles.cache.has(jailRole.id)) {
+        await member.roles.remove(jailRole.id, `Released by ${interaction.user.username}`).catch(() => {});
         await interaction.reply({
           embeds: [
             makeEmbed(
               "🕊️ RELEASED FROM THE NAUGHTY NEST",
-              `Removed the jail role from <@${targetUser.id}>.`,
+              `Removed **${jailRole.name}** from <@${targetUser.id}>.`,
               COLORS.charcoal
             )
           ]
