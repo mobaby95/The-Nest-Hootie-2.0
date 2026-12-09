@@ -18,6 +18,10 @@ db.exec(`
   );
 `);
 
+let schedulerStarted = false;
+let activeClient = null;
+const pendingTimers = new Map();
+
 function findJailRole(guild) {
   const envRoleId = (process.env.JAIL_ROLE_ID || "").trim();
   if (envRoleId && guild.roles.cache.has(envRoleId)) {
@@ -81,7 +85,6 @@ function cagePath(ctx, cx, topY, width, height) {
   ctx.closePath();
 }
 
-// Card 1: For #the-naughty-nest (includes antique brass birdcage)
 async function renderNaughtyNestCard(user, minutes, reason) {
   const width = 840;
   const height = 440;
@@ -261,7 +264,6 @@ async function renderNaughtyNestCard(user, minutes, reason) {
   return new AttachmentBuilder(buffer, { name: "naughty-nest.png" });
 }
 
-// Card 2: For #general-chat lock notice (same Dark Academia study plaque aesthetic, brass portrait without birdcage)
 async function renderPublicJailNoticeCard(user, minutes, reason) {
   const width = 840;
   const height = 400;
@@ -408,7 +410,6 @@ async function renderPublicJailNoticeCard(user, minutes, reason) {
   return new AttachmentBuilder(buffer, { name: "naughty-nest-notice.png" });
 }
 
-// Card 3: Release Card (Dark Academia emerald-and-brass study plaque for #general-chat & #the-naughty-nest)
 async function renderReleaseCard(user, releasedByText, reason) {
   const width = 840;
   const height = 400;
@@ -423,7 +424,6 @@ async function renderReleaseCard(user, releasedByText, reason) {
   roundRect(ctx, 0, 0, width, height, 20);
   ctx.fill();
 
-  // Subtle sage & warm brass lantern glow behind portrait
   const lanternGlow = ctx.createRadialGradient(165, 240, 15, 165, 240, 195);
   lanternGlow.addColorStop(0, "rgba(116, 179, 142, 0.20)");
   lanternGlow.addColorStop(0.55, "rgba(197, 160, 89, 0.08)");
@@ -431,7 +431,6 @@ async function renderReleaseCard(user, releasedByText, reason) {
   ctx.fillStyle = lanternGlow;
   ctx.fillRect(0, 0, width, height);
 
-  // Outer antique brass border + inner hairline rule
   ctx.strokeStyle = "#c5a059";
   ctx.lineWidth = 3;
   roundRect(ctx, 6, 6, width - 12, height - 12, 16);
@@ -442,7 +441,6 @@ async function renderReleaseCard(user, releasedByText, reason) {
   roundRect(ctx, 14, 14, width - 28, height - 28, 12);
   ctx.stroke();
 
-  // Top Header Plaque (Deep Forest & Brass)
   const headerGrad = ctx.createLinearGradient(28, 26, width - 28, 26);
   headerGrad.addColorStop(0, "#19261d");
   headerGrad.addColorStop(0.5, "#223327");
@@ -462,7 +460,6 @@ async function renderReleaseCard(user, releasedByText, reason) {
   ctx.fillText("FREEDOM UNLOCKED — COOP DOOR OPEN", width / 2, 63);
   ctx.textAlign = "left";
 
-  // Left: Brass-framed circular portrait
   const cx = 165;
   const cy = 236;
   const radius = 84;
@@ -494,7 +491,6 @@ async function renderReleaseCard(user, releasedByText, reason) {
   ctx.arc(cx, cy, radius + 7, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Right Study Plaque Panel
   const panelX = 295;
   const panelY = 108;
   const panelW = width - panelX - 28;
@@ -558,8 +554,20 @@ async function renderReleaseCard(user, releasedByText, reason) {
   return new AttachmentBuilder(buffer, { name: "naughty-nest-release.png" });
 }
 
+function clearPendingTimer(guildId, userId) {
+  const key = `${guildId}:${userId}`;
+  if (pendingTimers.has(key)) {
+    clearTimeout(pendingTimers.get(key));
+    pendingTimers.delete(key);
+  }
+}
+
 async function releaseMemberFromJail(guild, record, releasedBy = "Timer Expired") {
-  db.prepare(`UPDATE nest_jail SET active = 0 WHERE id = ?`).run(record.id);
+  clearPendingTimer(record.guild_id, record.user_id);
+
+  // Atomically claim the release so timer + interval never double-post
+  const result = db.prepare(`UPDATE nest_jail SET active = 0 WHERE id = ? AND active = 1`).run(record.id);
+  if (result.changes === 0) return null;
 
   const member = await guild.members.fetch(record.user_id).catch(() => null);
   if (!member) return null;
@@ -620,7 +628,39 @@ async function announceRelease(guild, user, releasedByLabel, reason, skipChannel
   }
 }
 
+function scheduleExactRelease(client, record) {
+  if (!client || !record || !record.release_at) return;
+  clearPendingTimer(record.guild_id, record.user_id);
+
+  const delayMs = Math.max(500, new Date(record.release_at).getTime() - Date.now());
+  // Cap setTimeout at 24 days (Node 32-bit int limit); interval handles longer sentences
+  if (delayMs > 24 * 24 * 60 * 60 * 1000) return;
+
+  const key = `${record.guild_id}:${record.user_id}`;
+  const timer = setTimeout(async () => {
+    pendingTimers.delete(key);
+    try {
+      const freshRecord = db.prepare(`SELECT * FROM nest_jail WHERE id = ? AND active = 1`).get(record.id);
+      if (!freshRecord) return;
+      const guild = client.guilds.cache.get(freshRecord.guild_id);
+      if (!guild) return;
+
+      const user = await releaseMemberFromJail(guild, freshRecord, "Sentence Completed");
+      if (user) {
+        await announceRelease(guild, user, "Sentence Completed", freshRecord.reason);
+      }
+    } catch (err) {
+      console.error("Exact jail release timer error:", err);
+    }
+  }, delayMs);
+
+  pendingTimers.set(key, timer);
+}
+
 async function checkExpiredJailSentences(client) {
+  const c = client || activeClient;
+  if (!c) return;
+
   const nowIso = new Date().toISOString();
   const expired = db.prepare(`
     SELECT * FROM nest_jail
@@ -628,7 +668,7 @@ async function checkExpiredJailSentences(client) {
   `).all(nowIso);
 
   for (const record of expired) {
-    const guild = client.guilds.cache.get(record.guild_id);
+    const guild = c.guilds.cache.get(record.guild_id);
     if (!guild) {
       db.prepare(`UPDATE nest_jail SET active = 0 WHERE id = ?`).run(record.id);
       continue;
@@ -642,13 +682,30 @@ async function checkExpiredJailSentences(client) {
 }
 
 function startJailScheduler(client) {
-  checkExpiredJailSentences(client).catch(() => {});
+  if (client) activeClient = client;
+  if (schedulerStarted) return;
+  schedulerStarted = true;
+
+  // Re-arm exact timers for any active sentences in the DB
+  const activeTimed = db.prepare(`
+    SELECT * FROM nest_jail WHERE active = 1 AND release_at IS NOT NULL
+  `).all();
+  for (const rec of activeTimed) {
+    scheduleExactRelease(activeClient, rec);
+  }
+
+  checkExpiredJailSentences(activeClient).catch(() => {});
   setInterval(() => {
-    checkExpiredJailSentences(client).catch(err => console.error("Jail scheduler error:", err));
-  }, 30 * 1000);
+    checkExpiredJailSentences(activeClient).catch(err => console.error("Jail scheduler error:", err));
+  }, 5 * 1000);
 }
 
 async function handleJailCommand(interaction) {
+  // Self-start the scheduler automatically even if index.js doesn't call startJailScheduler
+  if (interaction.client) {
+    startJailScheduler(interaction.client);
+  }
+
   if (!interaction.guildId) {
     await interaction.reply({ content: "The Naughty Nest commands can only be used inside the server.", ephemeral: true });
     return;
@@ -744,14 +801,27 @@ async function handleJailCommand(interaction) {
     );
     const savedRoleIds = [...removableRoles.keys()];
 
+    clearPendingTimer(guild.id, targetUser.id);
     db.prepare(`UPDATE nest_jail SET active = 0 WHERE guild_id = ? AND user_id = ? AND active = 1`).run(guild.id, targetUser.id);
 
     const releaseAt = minutes > 0 ? new Date(Date.now() + minutes * 60 * 1000).toISOString() : null;
 
-    db.prepare(`
+    const insertInfo = db.prepare(`
       INSERT INTO nest_jail (guild_id, user_id, jailed_by, reason, release_at, saved_roles_json, active)
       VALUES (?, ?, ?, ?, ?, ?, 1)
     `).run(guild.id, targetUser.id, interaction.user.id, reason, releaseAt, JSON.stringify(savedRoleIds));
+
+    // Schedule exact second-accurate release timer
+    if (releaseAt) {
+      scheduleExactRelease(interaction.client, {
+        id: Number(insertInfo.lastInsertRowid),
+        guild_id: guild.id,
+        user_id: targetUser.id,
+        reason,
+        release_at: releaseAt,
+        saved_roles_json: JSON.stringify(savedRoleIds)
+      });
+    }
 
     if (removableRoles.size) {
       await member.roles.remove(removableRoles, `Sent to The Naughty Nest by ${interaction.user.username}`).catch(() => {});
@@ -859,7 +929,6 @@ async function handleJailCommand(interaction) {
       files: [replyAttachment]
     });
 
-    // Also announce the release in both #the-naughty-nest and #general-chat
     await announceRelease(guild, targetUser, releasedByLabel, reason, interaction.channelId);
   }
 }
