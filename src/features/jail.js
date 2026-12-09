@@ -68,7 +68,7 @@ function roundRect(ctx, x, y, w, h, r) {
 function cagePath(ctx, cx, topY, width, height) {
   const halfW = width / 2;
   const domeH = width * 0.45;
-  const archTopY = topY + 20;
+  const archTopY = topY + 22;
   const springY = archTopY + domeH;
   const bottomY = topY + height;
 
@@ -81,54 +81,76 @@ function cagePath(ctx, cx, topY, width, height) {
   ctx.closePath();
 }
 
+// Card 1: For #the-naughty-nest (includes antique brass birdcage)
 async function renderNaughtyNestCard(user, minutes, reason) {
-  const width = 820;
-  const height = 430;
+  const width = 840;
+  const height = 440;
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext("2d");
 
-  // Outer warm sunset-to-plum gradient border
-  const borderGrad = ctx.createLinearGradient(0, 0, width, height);
-  borderGrad.addColorStop(0, "#f59e0b");
-  borderGrad.addColorStop(0.5, "#ec4899");
-  borderGrad.addColorStop(1, "#f97316");
-  ctx.fillStyle = borderGrad;
-  roundRect(ctx, 0, 0, width, height, 24);
+  // Deep espresso & midnight library background
+  const bgGrad = ctx.createLinearGradient(0, 0, width, height);
+  bgGrad.addColorStop(0, "#14100e");
+  bgGrad.addColorStop(0.5, "#1c1613");
+  bgGrad.addColorStop(1, "#100d0b");
+  ctx.fillStyle = bgGrad;
+  roundRect(ctx, 0, 0, width, height, 20);
   ctx.fill();
 
-  // Inner dark obsidian card
-  ctx.fillStyle = "#110f17";
-  roundRect(ctx, 8, 8, width - 16, height - 16, 18);
-  ctx.fill();
+  // Warm candlelight radial glow
+  const candleGlow = ctx.createRadialGradient(170, 250, 15, 170, 250, 210);
+  candleGlow.addColorStop(0, "rgba(212, 163, 89, 0.22)");
+  candleGlow.addColorStop(0.55, "rgba(138, 90, 43, 0.08)");
+  candleGlow.addColorStop(1, "rgba(20, 16, 14, 0)");
+  ctx.fillStyle = candleGlow;
+  ctx.fillRect(0, 0, width, height);
 
-  // Top banner bar
-  ctx.fillStyle = "#261429";
-  roundRect(ctx, 28, 24, width - 56, 62, 14);
-  ctx.fill();
-
-  ctx.fillStyle = "#facc15";
-  ctx.font = "bold 28px sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText("WELCOME TO THE NAUGHTY NEST!", width / 2, 65);
-  ctx.textAlign = "left";
-
-  // Left: Avatar inside golden birdcage
-  const cageCx = 165;
-  const cageTopY = 104;
-  const cageW = 196;
-  const cageH = 294;
-  const archTopY = cageTopY + 20;
-  const bottomY = cageTopY + cageH;
-
-  // Hanging ring at top of cage
-  ctx.save();
-  ctx.strokeStyle = "#facc15";
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.arc(cageCx, cageTopY + 11, 11, 0, Math.PI * 2);
+  // Outer antique brushed-brass border + inner hairline rule
+  ctx.strokeStyle = "#c5a059";
+  ctx.lineWidth = 3;
+  roundRect(ctx, 6, 6, width - 12, height - 12, 16);
   ctx.stroke();
 
-  // Clip avatar inside the birdcage silhouette
+  ctx.strokeStyle = "rgba(197, 160, 89, 0.32)";
+  ctx.lineWidth = 1.2;
+  roundRect(ctx, 14, 14, width - 28, height - 28, 12);
+  ctx.stroke();
+
+  // Top Header Plaque
+  const headerGrad = ctx.createLinearGradient(28, 26, width - 28, 26);
+  headerGrad.addColorStop(0, "#241914");
+  headerGrad.addColorStop(0.5, "#2f2019");
+  headerGrad.addColorStop(1, "#241914");
+  ctx.fillStyle = headerGrad;
+  roundRect(ctx, 28, 26, width - 56, 60, 10);
+  ctx.fill();
+
+  ctx.strokeStyle = "rgba(197, 160, 89, 0.55)";
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, 28, 26, width - 56, 60, 10);
+  ctx.stroke();
+
+  ctx.fillStyle = "#e6c785";
+  ctx.font = "bold 25px Georgia, serif";
+  ctx.textAlign = "center";
+  ctx.fillText("WELCOME TO THE NAUGHTY NEST", width / 2, 64);
+  ctx.textAlign = "left";
+
+  // Left: Avatar inside antique brass birdcage
+  const cageCx = 168;
+  const cageTopY = 104;
+  const cageW = 198;
+  const cageH = 300;
+  const archTopY = cageTopY + 22;
+  const bottomY = cageTopY + cageH;
+
+  ctx.save();
+  ctx.strokeStyle = "#c5a059";
+  ctx.lineWidth = 4.5;
+  ctx.beginPath();
+  ctx.arc(cageCx, cageTopY + 12, 11, 0, Math.PI * 2);
+  ctx.stroke();
+
   ctx.save();
   cagePath(ctx, cageCx, cageTopY, cageW, cageH);
   ctx.clip();
@@ -138,96 +160,266 @@ async function renderNaughtyNestCard(user, minutes, reason) {
     const avatarImg = await loadImage(avatarUrl);
     ctx.drawImage(avatarImg, cageCx - cageW / 2, archTopY, cageW, bottomY - archTopY);
   } catch {
-    ctx.fillStyle = "#1e1b2e";
+    ctx.fillStyle = "#1f1916";
     ctx.fillRect(cageCx - cageW / 2, archTopY, cageW, bottomY - archTopY);
   }
 
-  // Slight warm tint over avatar
-  ctx.fillStyle = "rgba(250, 204, 21, 0.08)";
+  ctx.fillStyle = "rgba(42, 28, 18, 0.16)";
   ctx.fillRect(cageCx - cageW / 2, archTopY, cageW, bottomY - archTopY);
   ctx.restore();
 
-  // Vertical golden cage bars
   const barCount = 7;
   for (let i = 1; i < barCount; i++) {
     const bx = cageCx - cageW / 2 + (cageW / barCount) * i;
-    ctx.strokeStyle = "#facc15";
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = "#cfa85b";
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.moveTo(bx, archTopY + 6);
     ctx.lineTo(bx, bottomY);
     ctx.stroke();
   }
 
-  // Horizontal crossbars
-  [archTopY + 95, archTopY + 185].forEach(hy => {
-    ctx.strokeStyle = "#eab308";
-    ctx.lineWidth = 3.5;
+  [archTopY + 96, archTopY + 188].forEach(hy => {
+    ctx.strokeStyle = "#b38b42";
+    ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(cageCx - cageW / 2, hy);
     ctx.lineTo(cageCx + cageW / 2, hy);
     ctx.stroke();
   });
 
-  // Outer golden cage frame & base
   cagePath(ctx, cageCx, cageTopY, cageW, cageH);
-  ctx.strokeStyle = "#facc15";
-  ctx.lineWidth = 6;
+  ctx.strokeStyle = "#d4af64";
+  ctx.lineWidth = 5.5;
   ctx.stroke();
 
-  ctx.fillStyle = "#eab308";
-  roundRect(ctx, cageCx - cageW / 2 - 4, bottomY - 8, cageW + 8, 12, 4);
+  ctx.fillStyle = "#8c682b";
+  roundRect(ctx, cageCx - cageW / 2 - 5, bottomY - 9, cageW + 10, 13, 4);
   ctx.fill();
+  ctx.strokeStyle = "#e6c785";
+  ctx.lineWidth = 1;
+  ctx.stroke();
   ctx.restore();
 
-  // Right info panel
-  const panelX = 295;
-  const panelY = 112;
+  // Right Study Plaque Panel
+  const panelX = 300;
+  const panelY = 110;
   const panelW = width - panelX - 28;
-  const panelH = 286;
+  const panelH = 294;
 
-  ctx.fillStyle = "#1a1423";
-  roundRect(ctx, panelX, panelY, panelW, panelH, 16);
+  ctx.fillStyle = "rgba(30, 23, 19, 0.92)";
+  roundRect(ctx, panelX, panelY, panelW, panelH, 12);
   ctx.fill();
 
-  ctx.fillStyle = "#f472b6";
-  ctx.font = "bold 14px sans-serif";
+  ctx.strokeStyle = "rgba(197, 160, 89, 0.42)";
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, panelX, panelY, panelW, panelH, 12);
+  ctx.stroke();
+
+  ctx.fillStyle = "#c5a059";
+  ctx.font = "bold 13px Georgia, serif";
   ctx.fillText("NEWEST BIRDBRAIN IN RESIDENCE", panelX + 26, panelY + 38);
 
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 34px sans-serif";
-  ctx.fillText(user.username.slice(0, 20), panelX + 26, panelY + 80);
+  ctx.fillStyle = "#f5efe6";
+  ctx.font = "bold 32px Georgia, serif";
+  ctx.fillText(user.username.slice(0, 20), panelX + 26, panelY + 78);
 
-  ctx.fillStyle = "#e2e8f0";
-  ctx.font = "18px sans-serif";
-  ctx.fillText("Grab a seed cup and think about what you did.", panelX + 26, panelY + 122);
-  ctx.fillText("Hootie is watching from the rafters!", panelX + 26, panelY + 148);
+  ctx.strokeStyle = "rgba(197, 160, 89, 0.25)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(panelX + 26, panelY + 96);
+  ctx.lineTo(panelX + panelW - 26, panelY + 96);
+  ctx.stroke();
 
-  // Inner sentence box
+  ctx.fillStyle = "#d6ccc2";
+  ctx.font = "italic 17px Georgia, serif";
+  ctx.fillText("Grab a seed cup and reflect upon your deeds.", panelX + 26, panelY + 126);
+  ctx.fillText("Hootie is watching from the rafters!", panelX + 26, panelY + 152);
+
   const boxX = panelX + 22;
-  const boxY = panelY + 174;
+  const boxY = panelY + 178;
   const boxW = panelW - 44;
-  const boxH = 88;
+  const boxH = 92;
 
-  ctx.fillStyle = "#261833";
-  roundRect(ctx, boxX, boxY, boxW, boxH, 12);
+  ctx.fillStyle = "#17120f";
+  roundRect(ctx, boxX, boxY, boxW, boxH, 10);
   ctx.fill();
+
+  ctx.strokeStyle = "rgba(197, 160, 89, 0.35)";
+  ctx.lineWidth = 1.2;
+  roundRect(ctx, boxX, boxY, boxW, boxH, 10);
+  ctx.stroke();
 
   const sentenceLabel = minutes > 0
     ? `SENTENCE: ${minutes} MINUTE${minutes === 1 ? "" : "S"} IN THE COOP`
     : "SENTENCE: INDEFINITE TIME IN THE COOP";
 
-  ctx.fillStyle = "#facc15";
-  ctx.font = "bold 17px sans-serif";
-  ctx.fillText(sentenceLabel, boxX + 20, boxY + 35);
+  ctx.fillStyle = "#e6c785";
+  ctx.font = "bold 16px Georgia, serif";
+  ctx.fillText(sentenceLabel, boxX + 20, boxY + 36);
 
-  ctx.fillStyle = "#cbd5e1";
-  ctx.font = "16px sans-serif";
+  ctx.fillStyle = "#c9bfb5";
+  ctx.font = "15px Georgia, serif";
   const shortReason = reason.length > 44 ? `${reason.slice(0, 41)}...` : reason;
-  ctx.fillText(`REASON: ${shortReason}`, boxX + 20, boxY + 65);
+  ctx.fillText(`REASON: ${shortReason}`, boxX + 20, boxY + 67);
 
   const buffer = canvas.toBuffer("image/png");
   return new AttachmentBuilder(buffer, { name: "naughty-nest.png" });
+}
+
+// Card 2: For #general-chat (same Dark Academia study plaque aesthetic, clean brass portrait without birdcage)
+async function renderPublicJailNoticeCard(user, minutes, reason) {
+  const width = 840;
+  const height = 400;
+  const canvas = createCanvas(width, height);
+  const ctx = canvas.getContext("2d");
+
+  // Matching deep espresso & midnight library background
+  const bgGrad = ctx.createLinearGradient(0, 0, width, height);
+  bgGrad.addColorStop(0, "#14100e");
+  bgGrad.addColorStop(0.5, "#1c1613");
+  bgGrad.addColorStop(1, "#100d0b");
+  ctx.fillStyle = bgGrad;
+  roundRect(ctx, 0, 0, width, height, 20);
+  ctx.fill();
+
+  // Warm candlelight radial glow behind portrait
+  const candleGlow = ctx.createRadialGradient(165, 240, 15, 165, 240, 195);
+  candleGlow.addColorStop(0, "rgba(212, 163, 89, 0.20)");
+  candleGlow.addColorStop(0.55, "rgba(138, 90, 43, 0.07)");
+  candleGlow.addColorStop(1, "rgba(20, 16, 14, 0)");
+  ctx.fillStyle = candleGlow;
+  ctx.fillRect(0, 0, width, height);
+
+  // Outer antique brushed-brass border + inner hairline rule
+  ctx.strokeStyle = "#c5a059";
+  ctx.lineWidth = 3;
+  roundRect(ctx, 6, 6, width - 12, height - 12, 16);
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(197, 160, 89, 0.32)";
+  ctx.lineWidth = 1.2;
+  roundRect(ctx, 14, 14, width - 28, height - 28, 12);
+  ctx.stroke();
+
+  // Top Header Plaque
+  const headerGrad = ctx.createLinearGradient(28, 26, width - 28, 26);
+  headerGrad.addColorStop(0, "#241914");
+  headerGrad.addColorStop(0.5, "#2f2019");
+  headerGrad.addColorStop(1, "#241914");
+  ctx.fillStyle = headerGrad;
+  roundRect(ctx, 28, 26, width - 56, 58, 10);
+  ctx.fill();
+
+  ctx.strokeStyle = "rgba(197, 160, 89, 0.55)";
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, 28, 26, width - 56, 58, 10);
+  ctx.stroke();
+
+  ctx.fillStyle = "#e6c785";
+  ctx.font = "bold 24px Georgia, serif";
+  ctx.textAlign = "center";
+  ctx.fillText("DISPATCH FROM THE HEARTH", width / 2, 63);
+  ctx.textAlign = "left";
+
+  // Left: Brass-framed circular portrait (no birdcage)
+  const cx = 165;
+  const cy = 236;
+  const radius = 84;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.clip();
+
+  try {
+    const avatarUrl = user.displayAvatarURL({ extension: "png", size: 512 });
+    const avatarImg = await loadImage(avatarUrl);
+    ctx.drawImage(avatarImg, cx - radius, cy - radius, radius * 2, radius * 2);
+  } catch {
+    ctx.fillStyle = "#1f1916";
+    ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+  }
+  ctx.restore();
+
+  // Double antique brass portrait ring
+  ctx.strokeStyle = "#d4af64";
+  ctx.lineWidth = 4.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(230, 199, 133, 0.35)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius + 7, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Right Study Plaque Panel
+  const panelX = 295;
+  const panelY = 108;
+  const panelW = width - panelX - 28;
+  const panelH = 258;
+
+  ctx.fillStyle = "rgba(30, 23, 19, 0.92)";
+  roundRect(ctx, panelX, panelY, panelW, panelH, 12);
+  ctx.fill();
+
+  ctx.strokeStyle = "rgba(197, 160, 89, 0.42)";
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, panelX, panelY, panelW, panelH, 12);
+  ctx.stroke();
+
+  ctx.fillStyle = "#c5a059";
+  ctx.font = "bold 13px Georgia, serif";
+  ctx.fillText("ESCORTED TO THE NAUGHTY NEST", panelX + 26, panelY + 36);
+
+  ctx.fillStyle = "#f5efe6";
+  ctx.font = "bold 30px Georgia, serif";
+  ctx.fillText(user.username.slice(0, 20), panelX + 26, panelY + 74);
+
+  ctx.strokeStyle = "rgba(197, 160, 89, 0.25)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(panelX + 26, panelY + 90);
+  ctx.lineTo(panelX + panelW - 26, panelY + 90);
+  ctx.stroke();
+
+  ctx.fillStyle = "#d6ccc2";
+  ctx.font = "italic 16px Georgia, serif";
+  ctx.fillText("Hootie swooped down and escorted this owl", panelX + 26, panelY + 118);
+  ctx.fillText("to The Naughty Nest for a quiet time-out.", panelX + 26, panelY + 141);
+
+  // Inner Sentence Ledger Box
+  const boxX = panelX + 22;
+  const boxY = panelY + 160;
+  const boxW = panelW - 44;
+  const boxH = 78;
+
+  ctx.fillStyle = "#17120f";
+  roundRect(ctx, boxX, boxY, boxW, boxH, 10);
+  ctx.fill();
+
+  ctx.strokeStyle = "rgba(197, 160, 89, 0.35)";
+  ctx.lineWidth = 1.2;
+  roundRect(ctx, boxX, boxY, boxW, boxH, 10);
+  ctx.stroke();
+
+  const sentenceLabel = minutes > 0
+    ? `SENTENCE: ${minutes} MINUTE${minutes === 1 ? "" : "S"} IN THE COOP`
+    : "SENTENCE: INDEFINITE TIME IN THE COOP";
+
+  ctx.fillStyle = "#e6c785";
+  ctx.font = "bold 15px Georgia, serif";
+  ctx.fillText(sentenceLabel, boxX + 18, boxY + 31);
+
+  ctx.fillStyle = "#c9bfb5";
+  ctx.font = "14px Georgia, serif";
+  const shortReason = reason.length > 46 ? `${reason.slice(0, 43)}...` : reason;
+  ctx.fillText(`REASON: ${shortReason}`, boxX + 18, boxY + 58);
+
+  const buffer = canvas.toBuffer("image/png");
+  return new AttachmentBuilder(buffer, { name: "naughty-nest-notice.png" });
 }
 
 async function releaseMemberFromJail(guild, record, releasedBy = "Timer Expired") {
@@ -417,33 +609,37 @@ async function handleJailCommand(interaction) {
     const generalChannel = findGeneralChannel(guild);
     const jailMention = jailChannel ? `<#${jailChannel.id}>` : "**#the-naughty-nest**";
 
-    // Public announcement embed for #general-chat & command channel
-    const publicNoticeEmbed = makeEmbed(
-      "🚨 SENT TO THE NAUGHTY NEST!",
-      `Hootie swooped down and hauled <@${targetUser.id}> off to ${jailMention}!\n\n` +
-      `**Sentence:** ${durationText}\n` +
-      `**Why they're in the coop:** ${reason}\n` +
-      `**Freedom unlocks:** ${freedomText}`,
-      COLORS.crimson
-    ).setThumbnail(targetUser.displayAvatarURL({ extension: "png", size: 256 }));
-
-    // Full birdcage welcome card for #the-naughty-nest
     const welcomeEmbed = makeEmbed(
       "🪶 WELCOME TO THE NAUGHTY NEST!",
       `Pull up a perch, <@${targetUser.id}>! You're stuck in the coop for ${durationText}.\n\n` +
       `**Why you're here:** ${reason}\n` +
       `**Freedom unlocks:** ${freedomText}`,
-      COLORS.crimson
+      COLORS.gold || 0xc5a059
     ).setImage("attachment://naughty-nest.png");
+
+    const publicNoticeEmbed = makeEmbed(
+      "🕯️ SENT TO THE NAUGHTY NEST!",
+      `Hootie swooped down and escorted <@${targetUser.id}> to ${jailMention} for ${durationText}.\n\n` +
+      `**Reason:** ${reason}\n` +
+      `**Freedom unlocks:** ${freedomText}`,
+      COLORS.gold || 0xc5a059
+    ).setImage("attachment://naughty-nest-notice.png");
 
     // 1. Reply in the channel where /jail lock was run
     if (jailChannel && interaction.channelId === jailChannel.id) {
       const cardAttachment = await renderNaughtyNestCard(targetUser, minutes, reason);
-      await interaction.editReply({ embeds: [welcomeEmbed], files: [cardAttachment] });
+      await interaction.editReply({
+        embeds: [welcomeEmbed],
+        files: [cardAttachment]
+      });
     } else {
-      await interaction.editReply({ embeds: [publicNoticeEmbed] });
+      const noticeAttachment = await renderPublicJailNoticeCard(targetUser, minutes, reason);
+      await interaction.editReply({
+        embeds: [publicNoticeEmbed],
+        files: [noticeAttachment]
+      });
 
-      // Post the full birdcage welcome card inside #the-naughty-nest
+      // Post the birdcage welcome card inside #the-naughty-nest
       if (jailChannel) {
         const cardAttachment = await renderNaughtyNestCard(targetUser, minutes, reason);
         await jailChannel.send({
@@ -454,9 +650,13 @@ async function handleJailCommand(interaction) {
       }
     }
 
-    // 2. Also post the public notice in #general-chat if /jail lock was run from a different channel
+    // 2. Also post the portrait notice card in #general-chat if /jail lock was run from another channel
     if (generalChannel && generalChannel.id !== interaction.channelId && generalChannel.id !== jailChannel?.id) {
-      await generalChannel.send({ embeds: [publicNoticeEmbed] }).catch(() => {});
+      const noticeAttachment = await renderPublicJailNoticeCard(targetUser, minutes, reason);
+      await generalChannel.send({
+        embeds: [publicNoticeEmbed],
+        files: [noticeAttachment]
+      }).catch(() => {});
     }
 
     return;
