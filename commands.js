@@ -431,3 +431,107 @@ const commands = [
 ].map(cmd => cmd.toJSON());
 
 module.exports = { commands };
+// 8. SERVER REMINDERS
+  new SlashCommandBuilder()
+    .setName("reminder")
+    .setDescription("Create and adjust recurring or one-time server alert notifications")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+    .setDMPermission(false)
+    .addSubcommand(sub =>
+      sub
+        .setName("set")
+        .setDescription("Schedule a new alert notification")
+        .addIntegerOption(opt =>
+          opt.setName("duration").setDescription("How often to alert (e.g., 30, 2, 12)").setMinValue(1).setMaxValue(10080).setRequired(true)
+        )
+        .addStringOption(opt =>
+          opt
+            .setName("unit")
+            .setDescription("Time unit (defaults to minutes)")
+            .addChoices(
+              { name: "Minutes", value: "minutes" },
+              { name: "Hours", value: "hours" },
+              { name: "Days", value: "days" }
+            )
+        )
+        .addStringOption(opt =>
+          opt.setName("message").setDescription("Reminder message text").setRequired(true)
+        )
+        .addChannelOption(opt =>
+          opt.setName("channel").setDescription("Channel to post in (defaults to current channel)")
+        )
+        .addStringOption(opt =>
+          opt.setName("title").setDescription("Custom embed title (optional)")
+        )
+        .addBooleanOption(opt =>
+          opt.setName("repeat").setDescription("Repeat automatically? (Default: True)")
+        )
+        .addRoleOption(opt =>
+          opt.setName("ping_role").setDescription("Role to ping when it alerts (optional)")
+        )
+        .addUserOption(opt =>
+          opt.setName("ping_user").setDescription("Member to ping when it alerts (optional)")
+        )
+        .addStringOption(opt =>
+          opt
+            .setName("ping_everyone")
+            .setDescription("Ping @everyone or @here? (optional)")
+            .addChoices(
+              { name: "@everyone", value: "everyone" },
+              { name: "@here", value: "here" }
+            )
+        )
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("duration")
+        .setDescription("Change the alert duration of an existing reminder")
+        .addIntegerOption(opt =>
+          opt.setName("id").setDescription("Reminder ID number (from /reminder list)").setMinValue(1).setRequired(true)
+        )
+        .addIntegerOption(opt =>
+          opt.setName("duration").setDescription("New duration number").setMinValue(1).setMaxValue(10080).setRequired(true)
+        )
+        .addStringOption(opt =>
+          opt
+            .setName("unit")
+            .setDescription("Time unit (defaults to minutes)")
+            .addChoices(
+              { name: "Minutes", value: "minutes" },
+              { name: "Hours", value: "hours" },
+              { name: "Days", value: "days" }
+            )
+        )
+        .addBooleanOption(opt =>
+          opt.setName("reset_timer").setDescription("Restart the countdown from right now? (Default: True)")
+        )
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("list")
+        .setDescription("View all active and paused server reminders")
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("toggle")
+        .setDescription("Pause or resume a reminder")
+        .addIntegerOption(opt =>
+          opt.setName("id").setDescription("Reminder ID number").setMinValue(1).setRequired(true)
+        )
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("test")
+        .setDescription("Send a preview alert of a reminder right now")
+        .addIntegerOption(opt =>
+          opt.setName("id").setDescription("Reminder ID number").setMinValue(1).setRequired(true)
+        )
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("delete")
+        .setDescription("Delete a reminder permanently")
+        .addIntegerOption(opt =>
+          opt.setName("id").setDescription("Reminder ID number").setMinValue(1).setRequired(true)
+        )
+    ),
