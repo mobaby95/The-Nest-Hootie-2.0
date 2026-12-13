@@ -50,11 +50,9 @@ function clearReminderTimer(id) {
 async function fireReminder(client, reminder) {
   clearReminderTimer(reminder.id);
 
-  // Atomically fetch active state so interval + exact timer never double-fire
   const fresh = db.prepare(`SELECT * FROM nest_reminders WHERE id = ? AND active = 1`).get(reminder.id);
   if (!fresh) return;
 
-  // Guard against firing too early if rescheduled
   const dueMs = new Date(fresh.next_run_at).getTime();
   if (dueMs - Date.now() > 2000) {
     scheduleReminderTimer(client, fresh);
@@ -64,8 +62,7 @@ async function fireReminder(client, reminder) {
   if (fresh.repeat) {
     const nextRun = new Date(Date.now() + fresh.interval_minutes * 60 * 1000).toISOString();
     db.prepare(`UPDATE nest_reminders SET next_run_at = ? WHERE id = ?`).run(nextRun, fresh.id);
-    const updated = { ...fresh, next_run_at: nextRun };
-    scheduleReminderTimer(client, updated);
+    scheduleReminderTimer(client, { ...fresh, next_run_at: nextRun });
   } else {
     db.prepare(`UPDATE nest_reminders SET active = 0 WHERE id = ?`).run(fresh.id);
   }
@@ -94,7 +91,6 @@ function scheduleReminderTimer(client, reminder) {
   clearReminderTimer(reminder.id);
 
   const delayMs = Math.max(500, new Date(reminder.next_run_at).getTime() - Date.now());
-  // Node setTimeout max is ~24.8 days; the 15s sweep handles anything longer
   if (delayMs > 24 * 24 * 60 * 60 * 1000) return;
 
   const timer = setTimeout(() => {
@@ -174,7 +170,6 @@ async function handleReminderCommand(interaction) {
   const sub = interaction.options.getSubcommand();
   const guildId = interaction.guildId;
 
-  // 1. CREATE A REMINDER
   if (sub === "set") {
     const channel = interaction.options.getChannel("channel") || interaction.channel;
     const durationVal = interaction.options.getInteger("duration", true);
@@ -243,7 +238,6 @@ async function handleReminderCommand(interaction) {
     return;
   }
 
-  // 2. CHANGE DURATION OF AN EXISTING REMINDER
   if (sub === "duration") {
     const id = interaction.options.getInteger("id", true);
     const durationVal = interaction.options.getInteger("duration", true);
@@ -287,7 +281,6 @@ async function handleReminderCommand(interaction) {
     return;
   }
 
-  // 3. LIST ALL REMINDERS
   if (sub === "list") {
     const rows = db.prepare(`SELECT * FROM nest_reminders WHERE guild_id = ? ORDER BY id ASC`).all(guildId);
     if (!rows.length) {
@@ -313,7 +306,6 @@ async function handleReminderCommand(interaction) {
     return;
   }
 
-  // 4. PAUSE / RESUME
   if (sub === "toggle") {
     const id = interaction.options.getInteger("id", true);
     const existing = db.prepare(`SELECT * FROM nest_reminders WHERE id = ? AND guild_id = ?`).get(id, guildId);
@@ -346,8 +338,7 @@ async function handleReminderCommand(interaction) {
     return;
   }
 
-  // 5. TEST FIRE NOW
-  if (subcommand === "test") {
+  if (sub === "test") {
     const id = interaction.options.getInteger("id", true);
     const existing = db.prepare(`SELECT * FROM nest_reminders WHERE id = ? AND guild_id = ?`).get(id, guildId);
     if (!existing) {
@@ -377,7 +368,6 @@ async function handleReminderCommand(interaction) {
     return;
   }
 
-  // 6. DELETE
   if (sub === "delete") {
     const id = interaction.options.getInteger("id", true);
     clearReminderTimer(id);
