@@ -416,7 +416,7 @@ const commands = [
         .setDescription("View everyone currently serving time in Nest Jail")
     ),
 
-  // 8. SERVER REMINDERS
+  // 8. SERVER REMINDERS (Required options placed BEFORE optional options)
   new SlashCommandBuilder()
     .setName("reminder")
     .setDescription("Create and adjust recurring or one-time server alert notifications")
@@ -427,7 +427,10 @@ const commands = [
         .setName("set")
         .setDescription("Schedule a new alert notification")
         .addIntegerOption(opt =>
-          opt.setName("duration").setDescription("How often to alert (e.g., 30, 2, 12)").setMinValue(1).setMaxValue(10080).setRequired(true)
+          opt.setName("duration").setDescription("How often to alert (e.g., 30, 2, 7)").setMinValue(1).setMaxValue(10080).setRequired(true)
+        )
+        .addStringOption(opt =>
+          opt.setName("message").setDescription("Reminder message text").setRequired(true)
         )
         .addStringOption(opt =>
           opt
@@ -438,9 +441,6 @@ const commands = [
               { name: "Hours", value: "hours" },
               { name: "Days", value: "days" }
             )
-        )
-        .addStringOption(opt =>
-          opt.setName("message").setDescription("Reminder message text").setRequired(true)
         )
         .addChannelOption(opt =>
           opt.setName("channel").setDescription("Channel to post in (defaults to current channel)")
