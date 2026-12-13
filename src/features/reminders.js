@@ -2,6 +2,7 @@ const { PermissionFlagsBits } = require("discord.js");
 const db = require("../../database");
 const { COLORS } = require("../config/constants");
 const { makeEmbed } = require("../utils/embeds");
+const { renderReminderCard } = require("../../reminderRenderer");
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS nest_reminders (
@@ -59,8 +60,9 @@ async function fireReminder(client, reminder) {
     return;
   }
 
+  let nextRun = fresh.next_run_at;
   if (fresh.repeat) {
-    const nextRun = new Date(Date.now() + fresh.interval_minutes * 60 * 1000).toISOString();
+    nextRun = new Date(Date.now() + fresh.interval_minutes * 60 * 1000).toISOString();
     db.prepare(`UPDATE nest_reminders SET next_run_at = ? WHERE id = ?`).run(nextRun, fresh.id);
     scheduleReminderTimer(client, { ...fresh, next_run_at: nextRun });
   } else {
@@ -70,18 +72,32 @@ async function fireReminder(client, reminder) {
   const channel = await client.channels.fetch(fresh.channel_id).catch(() => null);
   if (!channel || !channel.isTextBased()) return;
 
+  const card = await renderReminderCard({
+    id: fresh.id,
+    title: fresh.title || "NEST REMINDER",
+    message: fresh.message,
+    durationLabel: formatDuration(fresh.interval_minutes),
+    channelName: channel.name || "channel",
+    nextRunAt: nextRun,
+    repeat: Boolean(fresh.repeat),
+    isAlert: true
+  });
+
+  const unixNext = Math.floor(new Date(nextRun).getTime() / 1000);
+  const footerLine = fresh.repeat
+    ? `🔄 Repeats every **${formatDuration(fresh.interval_minutes)}** · Next alert <t:${unixNext}:R> (<t:${unixNext}:f>)`
+    : `✅ One-time reminder completed · Reminder #${fresh.id}`;
+
   const embed = makeEmbed(
-    fresh.title || "🕯️ NEST REMINDER",
-    `${fresh.message}\n\n` +
-    (fresh.repeat
-      ? `*Repeats every **${formatDuration(fresh.interval_minutes)}** · Reminder #${fresh.id}*`
-      : `*One-time reminder · Reminder #${fresh.id}*`),
-    COLORS.gold || 0xc5a059
-  );
+    fresh.title || "🕯️ NEST REMINDER ALERT",
+    `> **${fresh.message}**\n\n${footerLine}`,
+    COLORS.crimson || 0x991b1b
+  ).setImage(`attachment://${card.fileName}`);
 
   await channel.send({
     content: fresh.mention_target || undefined,
     embeds: [embed],
+    files: [card.attachment],
     allowedMentions: { parse: ["users", "roles", "everyone"] }
   }).catch(err => console.error(`Failed to send reminder #${fresh.id}:`, err));
 }
@@ -150,7 +166,7 @@ async function handleReminderCommand(interaction) {
   }
 
   if (!interaction.guildId) {
-    await interaction.reply({ content: "Reminders can only be managed inside the server.", ephemeral: true });
+    await interaction.reply({ content: "Reminders can only be managed inside the server." });
     return;
   }
 
@@ -170,17 +186,20 @@ async function handleReminderCommand(interaction) {
   const sub = interaction.options.getSubcommand();
   const guildId = interaction.guildId;
 
+  // 1. SET REMINDER (PUBLIC WITH IMAGE + LIVE COUNTDOWN)
   if (sub === "set") {
+    await interaction.deferReply();
+
     const channel = interaction.options.getChannel("channel") || interaction.channel;
     const durationVal = interaction.options.getInteger("duration", true);
-    const unit = interaction.options.getString("unit") || "minutes";
     const message = interaction.options.getString("message", true).trim();
+    const unit = interaction.options.getString("unit") || "minutes";
     const title = (interaction.options.getString("title") || "🕯️ NEST REMINDER").trim();
     const repeat = interaction.options.getBoolean("repeat") ?? true;
     const mentionTarget = resolveMentionString(interaction);
 
     if (!channel || !channel.isTextBased()) {
-      await interaction.reply({ content: "Please choose a valid text channel.", ephemeral: true });
+      await interaction.editReply({ content: "Please choose a valid text channel." });
       return;
     }
 
@@ -219,26 +238,40 @@ async function handleReminderCommand(interaction) {
       active: 1
     });
 
+    const card = await renderReminderCard({
+      id: newId,
+      title,
+      message,
+      durationLabel: formatDuration(intervalMinutes),
+      channelName: channel.name || "channel",
+      nextRunAt,
+      repeat,
+      isAlert: false
+    });
+
     const unixNext = Math.floor(new Date(nextRunAt).getTime() / 1000);
-    await interaction.reply({
-      embeds: [
-        makeEmbed(
-          `⏳ REMINDER #${newId} SCHEDULED`,
-          `**Channel:** <#${channel.id}>\n` +
-          `**Duration:** Every **${formatDuration(intervalMinutes)}** (${repeat ? "Recurring" : "One-time"})\n` +
-          `**Next Alert:** <t:${unixNext}:R> (<t:${unixNext}:t>)\n` +
-          (mentionTarget ? `**Pings:** ${mentionTarget}\n` : "") +
-          `**Message:** ${message}\n\n` +
-          `Use \`/reminder duration id:${newId}\` anytime to change how often it alerts.`,
-          COLORS.gold || 0xc5a059
-        )
-      ],
-      ephemeral: true
+    const embed = makeEmbed(
+      `⏳ REMINDER #${newId} — COUNTDOWN STARTED`,
+      `> **${message}**\n\n` +
+      `⏱️ **Countdown:** <t:${unixNext}:R> (<t:${unixNext}:f>)\n` +
+      `📍 **Alert Channel:** <#${channel.id}>\n` +
+      `🔁 **Schedule:** ${repeat ? `Repeats every **${formatDuration(intervalMinutes)}**` : `One-time (**${formatDuration(intervalMinutes)}**)`}` +
+      (mentionTarget ? `\n🔔 **Pings:** ${mentionTarget}` : "") +
+      `\n\n*Need to adjust the time? Run \`/reminder duration id:${newId}\` anytime.*`,
+      COLORS.gold || 0xc5a059
+    ).setImage(`attachment://${card.fileName}`);
+
+    await interaction.editReply({
+      embeds: [embed],
+      files: [card.attachment]
     });
     return;
   }
 
+  // 2. CHANGE DURATION (PUBLIC WITH UPDATED IMAGE + LIVE COUNTDOWN)
   if (sub === "duration") {
+    await interaction.deferReply();
+
     const id = interaction.options.getInteger("id", true);
     const durationVal = interaction.options.getInteger("duration", true);
     const unit = interaction.options.getString("unit") || "minutes";
@@ -246,7 +279,7 @@ async function handleReminderCommand(interaction) {
 
     const existing = db.prepare(`SELECT * FROM nest_reminders WHERE id = ? AND guild_id = ?`).get(id, guildId);
     if (!existing) {
-      await interaction.reply({ content: `Could not find Reminder **#${id}** in this server.`, ephemeral: true });
+      await interaction.editReply({ content: `Could not find Reminder **#${id}** in this server.` });
       return;
     }
 
@@ -265,28 +298,41 @@ async function handleReminderCommand(interaction) {
     const updated = db.prepare(`SELECT * FROM nest_reminders WHERE id = ?`).get(id);
     scheduleReminderTimer(interaction.client, updated);
 
+    const targetChannel = await interaction.guild.channels.fetch(updated.channel_id).catch(() => null);
+    const card = await renderReminderCard({
+      id: updated.id,
+      title: updated.title || "NEST REMINDER",
+      message: updated.message,
+      durationLabel: formatDuration(newIntervalMinutes),
+      channelName: targetChannel?.name || "channel",
+      nextRunAt,
+      repeat: Boolean(updated.repeat),
+      isAlert: false
+    });
+
     const unixNext = Math.floor(new Date(nextRunAt).getTime() / 1000);
-    await interaction.reply({
-      embeds: [
-        makeEmbed(
-          `🕰️ REMINDER #${id} DURATION UPDATED`,
-          `**New Duration:** **${formatDuration(newIntervalMinutes)}** (was ${formatDuration(existing.interval_minutes)})\n` +
-          `**Channel:** <#${updated.channel_id}>\n` +
-          `**Next Alert:** <t:${unixNext}:R> (<t:${unixNext}:t>)`,
-          COLORS.gold || 0xc5a059
-        )
-      ],
-      ephemeral: true
+    const embed = makeEmbed(
+      `🕰️ REMINDER #${id} — DURATION UPDATED`,
+      `> **${updated.message}**\n\n` +
+      `⏱️ **New Countdown:** <t:${unixNext}:R> (<t:${unixNext}:f>)\n` +
+      `🔁 **New Duration:** **${formatDuration(newIntervalMinutes)}** (was ${formatDuration(existing.interval_minutes)})\n` +
+      `📍 **Alert Channel:** <#${updated.channel_id}>`,
+      COLORS.gold || 0xc5a059
+    ).setImage(`attachment://${card.fileName}`);
+
+    await interaction.editReply({
+      embeds: [embed],
+      files: [card.attachment]
     });
     return;
   }
 
+  // 3. LIST ALL REMINDERS (PUBLIC)
   if (sub === "list") {
     const rows = db.prepare(`SELECT * FROM nest_reminders WHERE guild_id = ? ORDER BY id ASC`).all(guildId);
     if (!rows.length) {
       await interaction.reply({
-        embeds: [makeEmbed("🕯️ SERVER REMINDERS", "No reminders have been set yet. Use `/reminder set` to create one.", COLORS.charcoal)],
-        ephemeral: true
+        embeds: [makeEmbed("🕯️ SERVER REMINDERS", "No reminders have been set yet. Use `/reminder set` to create one.", COLORS.charcoal)]
       });
       return;
     }
@@ -294,23 +340,23 @@ async function handleReminderCommand(interaction) {
     const lines = rows.map(r => {
       const statusIcon = r.active ? "🟢" : "⏸️";
       const unixNext = Math.floor(new Date(r.next_run_at).getTime() / 1000);
-      const timing = r.active ? `next <t:${unixNext}:R>` : "paused";
-      const preview = r.message.length > 55 ? `${r.message.slice(0, 52)}...` : r.message;
-      return `${statusIcon} **#${r.id}** — <#${r.channel_id}> · Every **${formatDuration(r.interval_minutes)}** (${timing})\n> ${preview}`;
+      const timing = r.active ? `triggers <t:${unixNext}:R> (<t:${unixNext}:f>)` : "paused";
+      const mode = r.repeat ? `every **${formatDuration(r.interval_minutes)}**` : `one-time (**${formatDuration(r.interval_minutes)}**)`;
+      return `${statusIcon} **#${r.id}** — <#${r.channel_id}> · ${mode} · ${timing}\n> ${r.message}`;
     }).join("\n\n");
 
     await interaction.reply({
-      embeds: [makeEmbed("🕯️ CONFIGURED SERVER REMINDERS", lines, COLORS.burgundy)],
-      ephemeral: true
+      embeds: [makeEmbed("🕯️ ACTIVE SERVER COUNTDOWNS & REMINDERS", lines, COLORS.burgundy)]
     });
     return;
   }
 
+  // 4. PAUSE / RESUME (PUBLIC)
   if (sub === "toggle") {
     const id = interaction.options.getInteger("id", true);
     const existing = db.prepare(`SELECT * FROM nest_reminders WHERE id = ? AND guild_id = ?`).get(id, guildId);
     if (!existing) {
-      await interaction.reply({ content: `Could not find Reminder **#${id}**.`, ephemeral: true });
+      await interaction.reply({ content: `Could not find Reminder **#${id}**.` });
       return;
     }
 
@@ -325,58 +371,73 @@ async function handleReminderCommand(interaction) {
       scheduleReminderTimer(interaction.client, { ...existing, active: 1, next_run_at: nextRunAt });
       const unixNext = Math.floor(new Date(nextRunAt).getTime() / 1000);
       await interaction.reply({
-        content: `🟢 Reminder **#${id}** resumed! Next alert <t:${unixNext}:R>.`,
-        ephemeral: true
+        content: `🟢 Reminder **#${id}** resumed! Countdown: <t:${unixNext}:R>.`
       });
     } else {
       clearReminderTimer(id);
       await interaction.reply({
-        content: `⏸️ Reminder **#${id}** paused.`,
-        ephemeral: true
+        content: `⏸️ Reminder **#${id}** paused.`
       });
     }
     return;
   }
 
+  // 5. TEST FIRE NOW (PUBLIC WITH ALERT CARD)
   if (sub === "test") {
+    await interaction.deferReply();
+
     const id = interaction.options.getInteger("id", true);
     const existing = db.prepare(`SELECT * FROM nest_reminders WHERE id = ? AND guild_id = ?`).get(id, guildId);
     if (!existing) {
-      await interaction.reply({ content: `Could not find Reminder **#${id}**.`, ephemeral: true });
+      await interaction.editReply({ content: `Could not find Reminder **#${id}**.` });
       return;
     }
 
     const channel = await interaction.guild.channels.fetch(existing.channel_id).catch(() => null);
     if (!channel || !channel.isTextBased()) {
-      await interaction.reply({ content: "Target channel no longer exists.", ephemeral: true });
+      await interaction.editReply({ content: "Target channel no longer exists." });
       return;
     }
 
+    const card = await renderReminderCard({
+      id: existing.id,
+      title: existing.title || "NEST REMINDER",
+      message: existing.message,
+      durationLabel: formatDuration(existing.interval_minutes),
+      channelName: channel.name || "channel",
+      nextRunAt: existing.next_run_at,
+      repeat: Boolean(existing.repeat),
+      isAlert: true
+    });
+
+    const unixNext = Math.floor(new Date(existing.next_run_at).getTime() / 1000);
     const embed = makeEmbed(
-      existing.title || "🕯️ NEST REMINDER",
-      `${existing.message}\n\n*Preview alert · Repeats every **${formatDuration(existing.interval_minutes)}** · Reminder #${existing.id}*`,
-      COLORS.gold || 0xc5a059
-    );
+      existing.title || "🕯️ NEST REMINDER ALERT",
+      `> **${existing.message}**\n\n⏱️ Scheduled alert: <t:${unixNext}:R> (<t:${unixNext}:f>)`,
+      COLORS.crimson || 0x991b1b
+    ).setImage(`attachment://${card.fileName}`);
 
     await channel.send({
       content: existing.mention_target || undefined,
       embeds: [embed],
+      files: [card.attachment],
       allowedMentions: { parse: ["users", "roles", "everyone"] }
     });
 
-    await interaction.reply({ content: `✅ Sent a test alert for Reminder **#${id}** in <#${channel.id}>.`, ephemeral: true });
+    await interaction.editReply({ content: `✅ Sent a public alert preview for Reminder **#${id}** in <#${channel.id}>.` });
     return;
   }
 
+  // 6. DELETE (PUBLIC)
   if (sub === "delete") {
     const id = interaction.options.getInteger("id", true);
     clearReminderTimer(id);
     const res = db.prepare(`DELETE FROM nest_reminders WHERE id = ? AND guild_id = ?`).run(id, guildId);
     if (!res.changes) {
-      await interaction.reply({ content: `Could not find Reminder **#${id}**.`, ephemeral: true });
+      await interaction.reply({ content: `Could not find Reminder **#${id}**.` });
       return;
     }
-    await interaction.reply({ content: `🗑️ Deleted Reminder **#${id}**.`, ephemeral: true });
+    await interaction.reply({ content: `🗑️ Deleted Reminder **#${id}**.` });
   }
 }
 
