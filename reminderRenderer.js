@@ -93,7 +93,6 @@ function formatCountdownBadge(msRemaining) {
 function drawBrassHourglass(ctx, cx, cy, progress = 0.25, isAlert = false) {
   ctx.save();
 
-  // Ambient candlelit halo behind hourglass
   const halo = ctx.createRadialGradient(cx, cy, 8, cx, cy, 115);
   halo.addColorStop(0, isAlert ? "rgba(220, 38, 38, 0.34)" : "rgba(214, 173, 96, 0.28)");
   halo.addColorStop(0.6, "rgba(197, 160, 89, 0.08)");
@@ -103,7 +102,6 @@ function drawBrassHourglass(ctx, cx, cy, progress = 0.25, isAlert = false) {
   ctx.arc(cx, cy, 115, 0, Math.PI * 2);
   ctx.fill();
 
-  // Outer brass astrolabe ring
   ctx.strokeStyle = isAlert ? "rgba(248, 113, 113, 0.45)" : "rgba(197, 160, 89, 0.35)";
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -120,7 +118,6 @@ function drawBrassHourglass(ctx, cx, cy, progress = 0.25, isAlert = false) {
   const botY = cy + 58;
   const halfW = 38;
 
-  // Glass bulbs
   ctx.beginPath();
   ctx.moveTo(cx - halfW, topY);
   ctx.lineTo(cx + halfW, topY);
@@ -141,12 +138,9 @@ function drawBrassHourglass(ctx, cx, cy, progress = 0.25, isAlert = false) {
   ctx.lineWidth = 2.2;
   ctx.stroke();
 
-  // Golden sand inside glass
   const clamped = Math.max(0, Math.min(1, progress));
-  const sandColor = isAlert ? "#ef4444" : "#e0b04b";
-  ctx.fillStyle = sandColor;
+  ctx.fillStyle = isAlert ? "#ef4444" : "#e0b04b";
 
-  // Top sand remaining
   const topFill = 1 - clamped;
   if (topFill > 0.05) {
     const sandTopY = cy - 46 * topFill;
@@ -160,12 +154,10 @@ function drawBrassHourglass(ctx, cx, cy, progress = 0.25, isAlert = false) {
     ctx.fill();
   }
 
-  // Falling sand stream
   if (!isAlert && topFill > 0.05) {
     ctx.fillRect(cx - 1.2, cy - 2, 2.4, 52);
   }
 
-  // Bottom sand mound
   const botFill = Math.max(0.15, clamped);
   const moundH = 44 * botFill;
   ctx.beginPath();
@@ -174,7 +166,6 @@ function drawBrassHourglass(ctx, cx, cy, progress = 0.25, isAlert = false) {
   ctx.closePath();
   ctx.fill();
 
-  // Brass top & bottom caps + side pillars
   const brassGrad = ctx.createLinearGradient(cx - 46, 0, cx + 46, 0);
   brassGrad.addColorStop(0, "#7c5e26");
   brassGrad.addColorStop(0.5, "#f3d486");
@@ -196,6 +187,7 @@ async function renderReminderCard({
   id = 1,
   title = "NEST CHRONOMETER",
   message = "",
+  pingLabel = "None",
   durationLabel = "7 days",
   channelName = "general",
   nextRunAt = new Date().toISOString(),
@@ -207,7 +199,6 @@ async function renderReminderCard({
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext("2d");
 
-  // Deep espresso / midnight parchment backdrop
   const bg = ctx.createLinearGradient(0, 0, width, height);
   bg.addColorStop(0, "#171211");
   bg.addColorStop(0.55, "#211917");
@@ -216,7 +207,6 @@ async function renderReminderCard({
   ctx.fillStyle = bg;
   ctx.fill();
 
-  // Double brass & crimson border
   roundRect(ctx, 10, 10, width - 20, height - 20, 16);
   ctx.strokeStyle = isAlert ? "rgba(220, 68, 68, 0.75)" : "rgba(197, 160, 89, 0.55)";
   ctx.lineWidth = 2;
@@ -227,15 +217,12 @@ async function renderReminderCard({
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  // Left Hourglass Illustration
   const msLeft = Math.max(0, new Date(nextRunAt).getTime() - Date.now());
   drawBrassHourglass(ctx, 138, height / 2, isAlert ? 1 : 0.22, isAlert);
 
-  // Right Content Area
   const contentX = 260;
   const contentW = width - contentX - 38;
 
-  // Eyebrow badge
   ctx.fillStyle = isAlert ? "#f87171" : "#c5a059";
   ctx.font = `bold 12px Georgia, ${UI_FONT}`;
   const eyebrow = isAlert
@@ -243,7 +230,6 @@ async function renderReminderCard({
     : `COUNTDOWN ACTIVE  •  REMINDER #${id}`;
   ctx.fillText(eyebrow, contentX, 56);
 
-  // Countdown Pill on top right
   const badgeText = isAlert ? "TIME'S UP" : `IN ${formatCountdownBadge(msLeft).toUpperCase()}`;
   ctx.font = `bold 13px ${UI_FONT}`;
   const badgeW = Math.max(112, ctx.measureText(badgeText).width + 26);
@@ -261,20 +247,17 @@ async function renderReminderCard({
   ctx.fillText(badgeText, badgeX + badgeW / 2, 55);
   ctx.textAlign = "left";
 
-  // Main Title
   const cleanTitle = sanitizeText(title, "NEST REMINDER");
   ctx.fillStyle = "#f5efe6";
   ctx.font = `bold 24px Georgia, ${UI_FONT}`;
   ctx.fillText(cleanTitle.slice(0, 34), contentX, 94);
 
-  // Divider line
   ctx.strokeStyle = "rgba(197, 160, 89, 0.25)";
   ctx.beginPath();
   ctx.moveTo(contentX, 112);
   ctx.lineTo(width - 38, 112);
   ctx.stroke();
 
-  // Reminder Message Body
   const cleanMessage = sanitizeText(message, "Scheduled server alert.");
   ctx.fillStyle = "#e6dfd5";
   ctx.font = `17px ${UI_FONT}`;
@@ -283,7 +266,7 @@ async function renderReminderCard({
     ctx.fillText(line, contentX, 146 + idx * 28);
   });
 
-  // Bottom Metadata Bar
+  // Bottom Metadata Bar (3 columns: CHANNEL | DURATION | PINGS)
   const footerY = 250;
   roundRect(ctx, contentX, footerY, contentW, 52, 10);
   ctx.fillStyle = "rgba(12, 9, 8, 0.55)";
@@ -294,18 +277,26 @@ async function renderReminderCard({
 
   const cleanChannel = sanitizeText(channelName, "channel");
   ctx.fillStyle = "#c5a059";
-  ctx.font = `bold 12px ${UI_FONT}`;
-  ctx.fillText("CHANNEL", contentX + 18, footerY + 21);
+  ctx.font = `bold 11px ${UI_FONT}`;
+  ctx.fillText("CHANNEL", contentX + 16, footerY + 20);
   ctx.fillStyle = "#f5efe6";
   ctx.font = `13px ${UI_FONT}`;
-  ctx.fillText(`#${cleanChannel.slice(0, 18)}`, contentX + 18, footerY + 40);
+  ctx.fillText(`#${cleanChannel.slice(0, 15)}`, contentX + 16, footerY + 40);
 
   ctx.fillStyle = "#c5a059";
-  ctx.font = `bold 12px ${UI_FONT}`;
-  ctx.fillText("DURATION", contentX + 210, footerY + 21);
+  ctx.font = `bold 11px ${UI_FONT}`;
+  ctx.fillText("DURATION", contentX + 185, footerY + 20);
   ctx.fillStyle = "#f5efe6";
   ctx.font = `13px ${UI_FONT}`;
-  ctx.fillText(`${durationLabel} (${repeat ? "Recurring" : "One-Time"})`, contentX + 210, footerY + 40);
+  ctx.fillText(`${durationLabel} (${repeat ? "Loop" : "Once"})`, contentX + 185, footerY + 40);
+
+  const cleanPing = sanitizeText(pingLabel, "None");
+  ctx.fillStyle = "#c5a059";
+  ctx.font = `bold 11px ${UI_FONT}`;
+  ctx.fillText("PINGS", contentX + 375, footerY + 20);
+  ctx.fillStyle = "#f6d365";
+  ctx.font = `bold 13px ${UI_FONT}`;
+  ctx.fillText(cleanPing.slice(0, 18), contentX + 375, footerY + 40);
 
   const fileName = `nest-reminder-${id}.png`;
   const attachment = new AttachmentBuilder(canvas.toBuffer("image/png"), { name: fileName });
