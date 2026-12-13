@@ -41,6 +41,50 @@ function formatDuration(minutes) {
   return `${h}h ${m}m`;
 }
 
+async function resolveMentionsForCard(guild, client, rawText) {
+  if (!rawText) return "";
+  let resolved = String(rawText);
+
+  // Replace user mentions <@123456> or <@!123456> with @DisplayName
+  const userMatches = [...resolved.matchAll(/<@!?(\d+)>/g)];
+  for (const match of userMatches) {
+    const fullTag = match[0];
+    const userId = match[1];
+    let name = null;
+
+    if (guild) {
+      const member = await guild.members.fetch(userId).catch(() => null);
+      name = member?.displayName || member?.user?.username;
+    }
+    if (!name && client) {
+      const user = await client.users.fetch(userId).catch(() => null);
+      name = user?.username;
+    }
+
+    resolved = resolved.replace(fullTag, name ? `@${name}` : "@Member");
+  }
+
+  // Replace role mentions <@&123456> with @RoleName
+  const roleMatches = [...resolved.matchAll(/<@&(\d+)>/g)];
+  for (const match of roleMatches) {
+    const fullTag = match[0];
+    const roleId = match[1];
+    const role = guild?.roles?.cache?.get(roleId) || await guild?.roles?.fetch(roleId).catch(() => null);
+    resolved = resolved.replace(fullTag, role ? `@${role.name}` : "@Role");
+  }
+
+  // Replace channel mentions <#123456> with #channel-name
+  const chanMatches = [...resolved.matchAll(/<#(\d+)>/g)];
+  for (const match of chanMatches) {
+    const fullTag = match[0];
+    const chanId = match[1];
+    const chan = guild?.channels?.cache?.get(chanId) || await client?.channels?.fetch(chanId).catch(() => null);
+    resolved = resolved.replace(fullTag, chan?.name ? `#${chan.name}` : "#channel");
+  }
+
+  return resolved;
+}
+
 function clearReminderTimer(id) {
   if (pendingReminderTimers.has(id)) {
     clearTimeout(pendingReminderTimers.get(id));
@@ -72,10 +116,14 @@ async function fireReminder(client, reminder) {
   const channel = await client.channels.fetch(fresh.channel_id).catch(() => null);
   if (!channel || !channel.isTextBased()) return;
 
+  const cardMessage = await resolveMentionsForCard(channel.guild, client, fresh.message);
+  const cardTarget = await resolveMentionsForCard(channel.guild, client, fresh.mention_target);
+
   const card = await renderReminderCard({
     id: fresh.id,
     title: fresh.title || "NEST REMINDER",
-    message: fresh.message,
+    message: cardMessage,
+    pingLabel: cardTarget || "None",
     durationLabel: formatDuration(fresh.interval_minutes),
     channelName: channel.name || "channel",
     nextRunAt: nextRun,
@@ -186,7 +234,7 @@ async function handleReminderCommand(interaction) {
   const sub = interaction.options.getSubcommand();
   const guildId = interaction.guildId;
 
-  // 1. SET REMINDER (PUBLIC WITH IMAGE + LIVE COUNTDOWN)
+  // 1. SET REMINDER
   if (sub === "set") {
     await interaction.deferReply();
 
@@ -238,10 +286,14 @@ async function handleReminderCommand(interaction) {
       active: 1
     });
 
+    const cardMessage = await resolveMentionsForCard(interaction.guild, interaction.client, message);
+    const cardTarget = await resolveMentionsForCard(interaction.guild, interaction.client, mentionTarget);
+
     const card = await renderReminderCard({
       id: newId,
       title,
-      message,
+      message: cardMessage,
+      pingLabel: cardTarget || "None",
       durationLabel: formatDuration(intervalMinutes),
       channelName: channel.name || "channel",
       nextRunAt,
@@ -268,7 +320,7 @@ async function handleReminderCommand(interaction) {
     return;
   }
 
-  // 2. CHANGE DURATION (PUBLIC WITH UPDATED IMAGE + LIVE COUNTDOWN)
+  // 2. CHANGE DURATION
   if (sub === "duration") {
     await interaction.deferReply();
 
@@ -299,10 +351,14 @@ async function handleReminderCommand(interaction) {
     scheduleReminderTimer(interaction.client, updated);
 
     const targetChannel = await interaction.guild.channels.fetch(updated.channel_id).catch(() => null);
+    const cardMessage = await resolveMentionsForCard(interaction.guild, interaction.client, updated.message);
+    const cardTarget = await resolveMentionsForCard(interaction.guild, interaction.client, updated.mention_target);
+
     const card = await renderReminderCard({
       id: updated.id,
       title: updated.title || "NEST REMINDER",
-      message: updated.message,
+      message: cardMessage,
+      pingLabel: cardTarget || "None",
       durationLabel: formatDuration(newIntervalMinutes),
       channelName: targetChannel?.name || "channel",
       nextRunAt,
@@ -327,7 +383,7 @@ async function handleReminderCommand(interaction) {
     return;
   }
 
-  // 3. LIST ALL REMINDERS (PUBLIC)
+  // 3. LIST ALL REMINDERS
   if (sub === "list") {
     const rows = db.prepare(`SELECT * FROM nest_reminders WHERE guild_id = ? ORDER BY id ASC`).all(guildId);
     if (!rows.length) {
@@ -351,7 +407,7 @@ async function handleReminderCommand(interaction) {
     return;
   }
 
-  // 4. PAUSE / RESUME (PUBLIC)
+  // 4. PAUSE / RESUME
   if (sub === "toggle") {
     const id = interaction.options.getInteger("id", true);
     const existing = db.prepare(`SELECT * FROM nest_reminders WHERE id = ? AND guild_id = ?`).get(id, guildId);
@@ -382,7 +438,7 @@ async function handleReminderCommand(interaction) {
     return;
   }
 
-  // 5. TEST FIRE NOW (PUBLIC WITH ALERT CARD)
+  // 5. TEST FIRE NOW
   if (sub === "test") {
     await interaction.deferReply();
 
@@ -399,10 +455,14 @@ async function handleReminderCommand(interaction) {
       return;
     }
 
+    const cardMessage = await resolveMentionsForCard(interaction.guild, interaction.client, existing.message);
+    const cardTarget = await resolveMentionsForCard(interaction.guild, interaction.client, existing.mention_target);
+
     const card = await renderReminderCard({
       id: existing.id,
       title: existing.title || "NEST REMINDER",
-      message: existing.message,
+      message: cardMessage,
+      pingLabel: cardTarget || "None",
       durationLabel: formatDuration(existing.interval_minutes),
       channelName: channel.name || "channel",
       nextRunAt: existing.next_run_at,
@@ -428,7 +488,7 @@ async function handleReminderCommand(interaction) {
     return;
   }
 
-  // 6. DELETE (PUBLIC)
+  // 6. DELETE
   if (sub === "delete") {
     const id = interaction.options.getInteger("id", true);
     clearReminderTimer(id);
