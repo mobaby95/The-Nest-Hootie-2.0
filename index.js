@@ -19,10 +19,13 @@ const {
 
 const { handleLoungeCommand } = require("./src/features/lounge");
 
-// Existing feature modules in your project
-const { handleWellnessCommand } = require("./src/features/wellness");
+const {
+  handleWellnessCommand,
+  handleWellnessHistoryButton
+} = require("./src/features/wellness");
 const { handleArcadeCommand, handleArcadeChatInput, handleLeaderboardCommand } = require("./src/features/arcade");
 const { handleJailCommand, restoreJailTimers } = require("./src/features/jail");
+const { handleReminderCommand, startReminderScheduler } = require("./src/features/reminders");
 
 const client = new Client({
   intents: [
@@ -55,6 +58,7 @@ client.once("ready", async () => {
   restoreCreatureSpawns(client);
   startTreeScheduler(client);
   if (typeof restoreJailTimers === "function") restoreJailTimers(client);
+  startReminderScheduler(client);
 });
 
 client.on("messageCreate", async message => {
@@ -90,6 +94,15 @@ client.on("interactionCreate", async interaction => {
     return;
   }
 
+  if (interaction.isButton()) {
+    try {
+      if (await handleWellnessHistoryButton(interaction)) return;
+    } catch (err) {
+      console.error("Button handler error:", err);
+    }
+    return;
+  }
+
   if (!interaction.isChatInputCommand()) return;
 
   try {
@@ -115,12 +128,15 @@ client.on("interactionCreate", async interaction => {
       case "jail":
         await handleJailCommand(interaction);
         break;
+      case "reminder":
+        await handleReminderCommand(interaction);
+        break;
       case "nest":
         await interaction.reply({
           embeds: [
             makeEmbed(
               "🕯️ The Hollow — Community Lounge",
-              "A cozy, unhurried community built around good conversation, our shared Conservatory Christmas Tree, and the Hollow Creature trading card archive.",
+              "A cozy, unhurried community built around good conversation, recovery & wellness, our Conservatory Christmas Tree, and the Hollow Creature trading card archive.",
               COLORS.burgundy
             )
           ]
@@ -131,20 +147,25 @@ client.on("interactionCreate", async interaction => {
           embeds: [
             makeEmbed(
               "📜 The Hollow — Command Directory",
-              "**🍷 The Parlor (`#general-lounge`)**\n" +
-              "• `/lounge cheers` — Give a public shout-out (+10 Hollow Coins)\n" +
+              "**☕ The Hearth (`#general-chat`)**\n" +
+              "• `/lounge cheers` — Give a public shout-out (+10 Arcade Points)\n" +
               "• `/lounge topic` — Post a conversation starter\n" +
               "• `/lounge spotlight` — View recent community cheers\n\n" +
               "**🎄 Conservatory Tree (`#hollow-tree`)**\n" +
               "• `/tree view` — View our Christmas tree's growth, ornaments & caretakers\n" +
               "• `/tree prompt` — Post today's get-to-know-you question\n" +
-              "• `/tree answer` — Answer today's question to water the tree (+5 Hollow Coins)\n\n" +
+              "• `/tree answer` — Answer today's question to water the tree (+5 Arcade Points)\n\n" +
+              "**🪺 Nest Wellness (`#nest-wellness`)**\n" +
+              "• `/wellness dashboard` — View your tracker, streaks & badges\n" +
+              "• `/wellness history` — Browse your past workouts, check-ins & logs\n" +
+              "• `/wellness workout` • `/wellness checkin` • `/wellness water` • `/wellness steps` • `/wellness sleep` • `/wellness selfcare`\n\n" +
               "**🦉 Wild Hollow (`#wild-hollow`)**\n" +
               "• Type `catch` in chat when a wild creature spawns\n" +
-              "• `/creatures binder` — Open your 9-pocket leather card binder\n" +
-              "• `/creatures profile` • `/creatures shop` • `/creatures trade` • `/creatures daily`\n\n" +
+              "• `/creatures binder` • `/creatures profile` • `/creatures shop` • `/creatures trade` • `/creatures daily`\n\n" +
               "**🎲 Midnight Arcade (`#midnight-arcade`)**\n" +
-              "• `/arcade dashboard` • `/arcade menu` • `/arcade madlibs` • `/leaderboard`",
+              "• `/arcade dashboard` • `/arcade menu` • `/arcade madlibs` • `/leaderboard`\n\n" +
+              "**⏳ Staff Alerts**\n" +
+              "• `/reminder set` • `/reminder duration` • `/reminder list` • `/reminder toggle` • `/reminder test` • `/reminder delete`",
               COLORS.charcoal
             )
           ],
